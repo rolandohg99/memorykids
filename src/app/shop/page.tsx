@@ -6,6 +6,7 @@ import { motion } from "framer-motion";
 import { SHOP_AVATARS, SHOP_BACKGROUNDS, SHOP_CARDBACKS } from "@/lib/data";
 import { sfx } from "@/lib/audio";
 import { smallBurst } from "@/lib/confetti";
+import { useT } from "@/lib/i18n";
 import { useActiveProfile, useStore } from "@/lib/store";
 import type { ShopKind } from "@/lib/types";
 
@@ -17,10 +18,23 @@ interface ItemCardProps {
   equipped: boolean;
   canAfford: boolean;
   onAction: () => void;
+  labelUse: string;
+  labelInUse: string;
   preview?: React.ReactNode;
 }
 
-function ItemCard({ emoji, name, cost, owned, equipped, canAfford, onAction, preview }: ItemCardProps) {
+function ItemCard({
+  emoji,
+  name,
+  cost,
+  owned,
+  equipped,
+  canAfford,
+  onAction,
+  labelUse,
+  labelInUse,
+  preview,
+}: ItemCardProps) {
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.85 }}
@@ -35,7 +49,7 @@ function ItemCard({ emoji, name, cost, owned, equipped, canAfford, onAction, pre
       <p className="text-base font-black text-slate-700 dark:text-white">{name}</p>
       {equipped ? (
         <span className="rounded-full bg-green-100 px-3 py-1 text-sm font-black text-green-600 dark:bg-green-900/50 dark:text-green-300">
-          ✓ En uso
+          {labelInUse}
         </span>
       ) : (
         <button
@@ -50,7 +64,7 @@ function ItemCard({ emoji, name, cost, owned, equipped, canAfford, onAction, pre
                 : "bg-slate-400 opacity-50"
           }`}
         >
-          {owned ? "Usar" : `${cost} 🪙`}
+          {owned ? labelUse : `${cost} 🪙`}
         </button>
       )}
     </motion.div>
@@ -62,6 +76,7 @@ export default function ShopPage() {
   const profile = useActiveProfile();
   const buyItem = useStore((s) => s.buyItem);
   const equipItem = useStore((s) => s.equipItem);
+  const { t, tl } = useT();
   const [mounted, setMounted] = useState(false);
   const [msg, setMsg] = useState("");
   useEffect(() => setMounted(true), []);
@@ -74,16 +89,16 @@ export default function ShopPage() {
     if (owned) {
       sfx.click();
       equipItem(kind, id);
-      setMsg(`¡${name} equipado!`);
+      setMsg(t.shop.equipped(name));
       return;
     }
     if (buyItem(kind, id, cost)) {
       sfx.win();
       smallBurst();
-      setMsg(`🎉 ¡Compraste ${name}!`);
+      setMsg(t.shop.bought(name));
     } else {
       sfx.wrong();
-      setMsg("Te faltan monedas. ¡Juega para ganar más! 🪙");
+      setMsg(t.shop.notEnough);
     }
   };
 
@@ -94,14 +109,14 @@ export default function ShopPage() {
           <Link
             href="/"
             className="btn-3d bg-gradient-to-r from-slate-400 to-slate-500 px-4 py-2 text-lg"
-            aria-label="Volver al inicio"
+            aria-label={t.common.backHome}
             onClick={() => sfx.click()}
           >
             ⬅
           </Link>
-          <h1 className="text-3xl font-black text-white drop-shadow-md md:text-4xl">🏪 Tienda</h1>
+          <h1 className="text-3xl font-black text-white drop-shadow-md md:text-4xl">{t.shop.title}</h1>
         </div>
-        <div className="kids-panel px-4 py-2 text-xl font-black text-amber-500" aria-label={`Tienes ${stats.coins} monedas`}>
+        <div className="kids-panel px-4 py-2 text-xl font-black text-amber-500" aria-label={t.shop.coinsAria(stats.coins)}>
           🪙 {stats.coins}
         </div>
       </div>
@@ -118,34 +133,38 @@ export default function ShopPage() {
         </motion.p>
       )}
 
-      <h2 className="mb-2 text-2xl font-black text-white drop-shadow">🐾 Mascotas</h2>
+      <h2 className="mb-2 text-2xl font-black text-white drop-shadow">{t.shop.pets}</h2>
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
         {SHOP_AVATARS.map((a) => (
           <ItemCard
             key={a.id}
             emoji={a.emoji}
-            name={a.name}
+            name={tl(a.name)}
             cost={a.cost}
             owned={shop.ownedAvatars.includes(a.id)}
             equipped={shop.avatar === a.id}
             canAfford={stats.coins >= a.cost}
-            onAction={() => act("avatar", a.id, a.cost, shop.ownedAvatars.includes(a.id), a.name)}
+            labelUse={t.common.use}
+            labelInUse={t.common.inUse}
+            onAction={() => act("avatar", a.id, a.cost, shop.ownedAvatars.includes(a.id), tl(a.name))}
           />
         ))}
       </div>
 
-      <h2 className="mb-2 text-2xl font-black text-white drop-shadow">🖼 Fondos</h2>
+      <h2 className="mb-2 text-2xl font-black text-white drop-shadow">{t.shop.backgrounds}</h2>
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
         {SHOP_BACKGROUNDS.map((b) => (
           <ItemCard
             key={b.id}
             emoji={b.emoji}
-            name={b.name}
+            name={tl(b.name)}
             cost={b.cost}
             owned={shop.ownedBackgrounds.includes(b.id)}
             equipped={shop.background === b.id}
             canAfford={stats.coins >= b.cost}
-            onAction={() => act("background", b.id, b.cost, shop.ownedBackgrounds.includes(b.id), b.name)}
+            labelUse={t.common.use}
+            labelInUse={t.common.inUse}
+            onAction={() => act("background", b.id, b.cost, shop.ownedBackgrounds.includes(b.id), tl(b.name))}
             preview={
               <div
                 className="flex h-14 w-full items-center justify-center rounded-2xl text-3xl shadow-inner"
@@ -159,18 +178,20 @@ export default function ShopPage() {
         ))}
       </div>
 
-      <h2 className="mb-2 text-2xl font-black text-white drop-shadow">🃏 Reversos de cartas</h2>
+      <h2 className="mb-2 text-2xl font-black text-white drop-shadow">{t.shop.cardBacks}</h2>
       <div className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-3">
         {SHOP_CARDBACKS.map((cb) => (
           <ItemCard
             key={cb.id}
             emoji={cb.emoji}
-            name={cb.name}
+            name={tl(cb.name)}
             cost={cb.cost}
             owned={shop.ownedCardBacks.includes(cb.id)}
             equipped={shop.cardBack === cb.id}
             canAfford={stats.coins >= cb.cost}
-            onAction={() => act("cardback", cb.id, cb.cost, shop.ownedCardBacks.includes(cb.id), cb.name)}
+            labelUse={t.common.use}
+            labelInUse={t.common.inUse}
+            onAction={() => act("cardback", cb.id, cb.cost, shop.ownedCardBacks.includes(cb.id), tl(cb.name))}
             preview={
               <div
                 className={`flex h-14 w-11 items-center justify-center rounded-xl border-2 border-white/60 bg-gradient-to-br text-2xl shadow ${cb.gradient}`}

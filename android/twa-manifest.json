@@ -1,0 +1,57 @@
+{
+  "_comentario": [
+    "Plantilla de configuración TWA para Bubblewrap (Google Play).",
+    "Sustituye TODOS los valores [ENTRE CORCHETES] antes de generar el paquete.",
+    "Después ejecuta, desde esta carpeta:  bubblewrap init --manifest <url>/manifest.json",
+    "y responde a las preguntas con estos mismos valores, o copia este archivo como",
+    "twa-manifest.json en el proyecto que cree Bubblewrap y ejecuta 'bubblewrap build'.",
+    "Ver docs/PUBLICAR-EN-GOOGLE-PLAY.md para el procedimiento completo."
+  ],
+  "packageId": "[com.tudominio.memoriakids]",
+  "host": "[tudominio.com]",
+  "name": "Memoria Kids: juega y aprende",
+  "launcherName": "Memoria Kids",
+  "display": "standalone",
+  "orientation": "portrait",
+  "themeColor": "#8b5cf6",
+  "themeColorDark": "#1e3a5f",
+  "navigationColor": "#8b5cf6",
+  "navigationColorDark": "#1e3a5f",
+  "navigationDividerColor": "#8b5cf6",
+  "navigationDividerColorDark": "#1e3a5f",
+  "backgroundColor": "#a5b4fc",
+  "enableNotifications": false,
+  "startUrl": "/",
+  "iconUrl": "https://[tudominio.com]/icon-512.png",
+  "maskableIconUrl": "https://[tudominio.com]/icon-maskable-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "memoria-kids"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [
+    {
+      "name": "Jugar",
+      "short_name": "Jugar",
+      "url": "/play",
+      "chosenIconUrl": "https://[tudominio.com]/icon-192.png"
+    },
+    {
+      "name": "Minijuegos",
+      "short_name": "Minijuegos",
+      "url": "/games",
+      "chosenIconUrl": "https://[tudominio.com]/icon-192.png"
+    }
+  ],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://[tudominio.com]/manifest.json",
+  "fallbackType": "customtabs",
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://[tudominio.com]/",
+  "minSdkVersion": 21,
+  "features": {}
+}

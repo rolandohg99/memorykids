@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { startMusic } from "@/lib/audio";
 import { iniciarSincronizacion } from "@/lib/sync";
+import { STRINGS } from "@/lib/i18n";
 import { useBackgroundColors, useStore } from "@/lib/store";
 
 /**
@@ -13,12 +14,21 @@ import { useBackgroundColors, useStore } from "@/lib/store";
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const dark = useStore((s) => s.settings.dark);
   const highContrast = useStore((s) => s.settings.highContrast);
+  const locale = useStore((s) => s.settings.locale);
   const bgColors = useBackgroundColors();
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
     document.documentElement.classList.toggle("contrast", highContrast);
   }, [dark, highContrast]);
+
+  // El idioma del documento importa para lectores de pantalla y para el
+  // navegador (traducción automática, corrección ortográfica). El título de la
+  // pestaña se traduce aquí porque los metadatos de Next se generan en el build.
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    document.title = STRINGS[locale].meta.title;
+  }, [locale]);
 
   // Fondo comprado en la tienda (el modo oscuro conserva su paleta nocturna)
   useEffect(() => {

@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 500" width="1024" height="500">
+  <!-- Gráfico destacado de la ficha de Google Play (1024 x 500).
+       Composición: cartas a la izquierda, bloque de texto a la derecha. -->
+  <defs>
+    <linearGradient id="cielo" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#7dd3fc"/>
+      <stop offset="50%" stop-color="#a5b4fc"/>
+      <stop offset="100%" stop-color="#f0abfc"/>
+    </linearGradient>
+    <linearGradient id="titulo" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#6d28d9"/>
+      <stop offset="55%" stop-color="#be185d"/>
+      <stop offset="100%" stop-color="#ea580c"/>
+    </linearGradient>
+    <linearGradient id="cartaAmarilla" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="100%" stop-color="#fbbf24"/>
+    </linearGradient>
+    <filter id="sombraG" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity="0.2"/>
+    </filter>
+  </defs>
+
+  <rect width="1024" height="500" fill="url(#cielo)"/>
+
+  <!-- Burbujas decorativas (fuera de la zona de texto) -->
+  <circle cx="70" cy="70" r="30" fill="#ffffff" opacity="0.35"/>
+  <circle cx="140" cy="440" r="20" fill="#ffffff" opacity="0.3"/>
+  <circle cx="980" cy="60" r="18" fill="#ffffff" opacity="0.28"/>
+  <circle cx="950" cy="450" r="26" fill="#ffffff" opacity="0.28"/>
+
+  <!-- Cartas (izquierda) -->
+  <g transform="translate(40 60) scale(0.72)">
+    <g transform="rotate(-9 176 262)" filter="url(#sombraG)">
+      <rect x="100" y="160" width="152" height="204" rx="30" fill="#ffffff" stroke="#f8fafc" stroke-width="6"/>
+      <circle cx="152" cy="238" r="13" fill="#7c3aed"/>
+      <circle cx="200" cy="238" r="13" fill="#7c3aed"/>
+      <path d="M144 286 Q176 320 208 286" stroke="#7c3aed" stroke-width="14" stroke-linecap="round" fill="none"/>
+    </g>
+    <g transform="rotate(9 336 262)" filter="url(#sombraG)">
+      <rect x="260" y="160" width="152" height="204" rx="30" fill="url(#cartaAmarilla)" stroke="#fffbeb" stroke-width="6"/>
+      <path transform="translate(336 262)"
+        d="M0,-52 L12.1,-16.6 L49.5,-16.1 L19.6,6.4 L30.6,42.1 L0,20.6 L-30.6,42.1 L-19.6,6.4 L-49.5,-16.1 L-12.1,-16.6 Z"
+        fill="#f97316" stroke="#fff7ed" stroke-width="5" stroke-linejoin="round"/>
+    </g>
+  </g>
+
+  <!-- Bloque de texto (derecha) -->
+  <text x="700" y="215" font-family="Verdana, DejaVu Sans, sans-serif" font-size="66" font-weight="bold"
+        fill="url(#titulo)" text-anchor="middle">Memoria Kids</text>
+  <text x="700" y="272" font-family="Verdana, DejaVu Sans, sans-serif" font-size="30" font-weight="bold"
+        fill="#4c1d95" text-anchor="middle">¡Juega, aprende y diviértete!</text>
+  <text x="700" y="326" font-family="Verdana, DejaVu Sans, sans-serif" font-size="22"
+        fill="#5b21b6" text-anchor="middle">Parejas · Adivinanzas · Minijuegos · 4-10 años</text>
+</svg>

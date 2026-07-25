@@ -1,27 +1,36 @@
 export type Mode = "easy" | "normal" | "hard";
 
+/** Idiomas de la aplicación. */
+export type Locale = "es" | "en";
+
+/** Texto disponible en los dos idiomas de la app. */
+export interface Localized {
+  es: string;
+  en: string;
+}
+
 export interface CardDef {
   id: string;
   face: string; // emoji o letra/número que se muestra en la carta
-  label: string; // nombre hablado/leído en español
-  en: string; // traducción al inglés (modo "Aprender inglés")
+  label: string; // nombre en español (hablado/leído)
+  en: string; // nombre en inglés
 }
 
 export interface RiddleOption {
   emoji: string;
-  text: string;
+  text: Localized;
 }
 
 export interface Riddle {
-  question: string;
+  question: Localized;
   options: RiddleOption[];
   correct: number; // índice de la opción correcta
-  explanation: string;
+  explanation: Localized;
 }
 
 export interface Category {
   id: string;
-  name: string;
+  name: Localized;
   emoji: string;
   unlockLevel: number;
   gradient: string; // clases tailwind para el fondo de la tarjeta
@@ -31,11 +40,11 @@ export interface Category {
 
 export interface ModeConfig {
   id: Mode;
-  name: string;
+  name: Localized;
   emoji: string;
   pairs: number;
   time: number | null; // segundos, null = ilimitado
-  description: string;
+  description: Localized;
   gradient: string;
 }
 
@@ -57,9 +66,9 @@ export interface GameResult {
 
 export interface Achievement {
   id: string;
-  name: string;
+  name: Localized;
   emoji: string;
-  description: string;
+  description: Localized;
 }
 
 // ---------- Tienda ----------
@@ -68,14 +77,14 @@ export type ShopKind = "avatar" | "background" | "cardback";
 
 export interface ShopAvatar {
   id: string;
-  name: string;
+  name: Localized;
   emoji: string; // el emoji que reemplaza a la mascota
   cost: number;
 }
 
 export interface ShopBackground {
   id: string;
-  name: string;
+  name: Localized;
   emoji: string;
   cost: number;
   colors: [string, string, string]; // gradiente del fondo [desde, medio, hasta]
@@ -83,7 +92,7 @@ export interface ShopBackground {
 
 export interface ShopCardBack {
   id: string;
-  name: string;
+  name: Localized;
   emoji: string; // dibujo del reverso de las cartas
   cost: number;
   gradient: string; // clases tailwind del reverso
@@ -97,7 +106,8 @@ export interface Mission {
   id: string;
   type: MissionType;
   emoji: string;
-  description: string;
+  /** Clave de traducción de la descripción (se traduce al mostrarla). */
+  key: MissionType;
   target: number;
   progress: number;
   done: boolean;

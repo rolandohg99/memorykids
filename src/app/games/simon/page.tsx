@@ -4,9 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import Mascot from "@/components/Mascot";
-import { ACHIEVEMENTS, CATEGORIES, randomPhrase } from "@/lib/data";
+import { ACHIEVEMENTS, CATEGORIES, mascotPhrase } from "@/lib/data";
 import { sfx, simonTone } from "@/lib/audio";
 import { bigCelebration } from "@/lib/confetti";
+import { missionText, useT } from "@/lib/i18n";
 import { useStore } from "@/lib/store";
 import type { Mission } from "@/lib/types";
 
@@ -23,12 +24,13 @@ type Phase = "idle" | "showing" | "input" | "over" | "win";
 /** Minijuego Simon Dice: repite la secuencia de sonidos y colores. */
 export default function SimonPage() {
   const recordMinigame = useStore((s) => s.recordMinigame);
+  const { t, tl, locale } = useT();
   const [faces, setFaces] = useState<string[]>([]);
   const [seq, setSeq] = useState<number[]>([]);
   const [phase, setPhase] = useState<Phase>("idle");
   const [active, setActive] = useState<number | null>(null);
   const [playerPos, setPlayerPos] = useState(0);
-  const [mascotMsg, setMascotMsg] = useState("¡Mira, escucha y repite!");
+  const [mascotMsg, setMascotMsg] = useState("");
   const [newAchievements, setNewAchievements] = useState<string[]>([]);
   const [doneMissions, setDoneMissions] = useState<Mission[]>([]);
   const timeouts = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -53,7 +55,7 @@ export default function SimonPage() {
     setPlayerPos(0);
     setNewAchievements([]);
     setDoneMissions([]);
-    setMascotMsg("¡Mira, escucha y repite!");
+    setMascotMsg(t.minigames.watchAndRepeat);
     recorded.current = false;
   }, []);
 
@@ -78,7 +80,7 @@ export default function SimonPage() {
     timeouts.current.push(
       setTimeout(() => {
         setPhase("input");
-        setMascotMsg("¡Tu turno! 👆");
+        setMascotMsg(t.minigames.yourTurn);
       }, 700 * sequence.length + 650)
     );
   };
@@ -86,7 +88,7 @@ export default function SimonPage() {
   const nextLevel = (current: number[]) => {
     const extended = [...current, Math.floor(Math.random() * 4)];
     setSeq(extended);
-    setMascotMsg(`Nivel ${extended.length} 🎵`);
+    setMascotMsg(t.minigames.levelMusic(extended.length));
     playSequence(extended);
   };
 
@@ -111,10 +113,10 @@ export default function SimonPage() {
     if (won) {
       sfx.win();
       bigCelebration();
-      setMascotMsg("¡Memoria musical perfecta! 🎉");
+      setMascotMsg(t.minigames.perfectMemory);
     } else {
       sfx.lose();
-      setMascotMsg(randomPhrase(["¡Casi!", "¡Vamos de nuevo!", "¡Cada vez lo haces mejor!"]));
+      setMascotMsg(mascotPhrase(locale, "almost"));
     }
   };
 
@@ -139,7 +141,7 @@ export default function SimonPage() {
       return;
     }
     setPhase("showing");
-    setMascotMsg(randomPhrase(["¡Muy bien!", "¡Sigue así!", "¡Excelente oído!"]));
+    setMascotMsg(mascotPhrase(locale, "keepGoing"));
     timeouts.current.push(setTimeout(() => nextLevel(seq), 900));
   };
 
@@ -149,14 +151,14 @@ export default function SimonPage() {
         <Link
           href="/games"
           className="btn-3d bg-gradient-to-r from-slate-400 to-slate-500 px-4 py-2 text-lg"
-          aria-label="Volver a minijuegos"
+          aria-label={t.minigames.backToGames}
           onClick={() => sfx.click()}
         >
           ⬅
         </Link>
-        <h1 className="text-2xl font-black text-white drop-shadow-md md:text-3xl">🎵 Simon Dice</h1>
+        <h1 className="text-2xl font-black text-white drop-shadow-md md:text-3xl">🎵 {t.minigames.simonName}</h1>
         <div className="kids-panel px-3 py-2 text-lg font-black text-violet-500">
-          Nivel {Math.max(level, 1)}
+          {t.common.level(Math.max(level, 1))}
         </div>
       </div>
 
@@ -171,7 +173,7 @@ export default function SimonPage() {
             className={`flex aspect-square items-center justify-center rounded-3xl bg-gradient-to-br text-6xl shadow-xl border-4 transition-all md:text-7xl ${BUTTON_STYLES[i]} ${
               active === i ? "border-white brightness-125 ring-4 ring-yellow-300" : "border-white/50"
             } ${phase !== "input" ? "cursor-default" : ""}`}
-            aria-label={`Botón ${i + 1}`}
+            aria-label={t.minigames.buttonAria(i + 1)}
             disabled={phase !== "input"}
           >
             <span aria-hidden className="drop-shadow-lg">{face}</span>
@@ -185,7 +187,7 @@ export default function SimonPage() {
           onClick={start}
           className="btn-3d mx-auto mt-6 bg-gradient-to-r from-green-400 to-emerald-500 px-10 py-4 text-2xl"
         >
-          ▶️ ¡Empezar!
+          {t.minigames.start}
         </button>
       )}
 
@@ -207,30 +209,30 @@ export default function SimonPage() {
               {phase === "win" ? "🏆" : "🎵"}
             </div>
             <h2 className="mt-2 text-3xl font-black text-violet-600 dark:text-violet-300">
-              {phase === "win" ? "¡NIVEL MÁXIMO!" : "¡Fin del juego!"}
+              {phase === "win" ? t.minigames.maxLevel : t.minigames.gameOver}
             </h2>
             <p className="mt-2 text-xl font-black text-slate-600 dark:text-slate-200">
-              Llegaste al nivel {completed} · 🏆 {score} puntos
+              {t.minigames.reached(completed, score)}
             </p>
 
             {doneMissions.length > 0 && (
               <div className="mt-4 rounded-2xl bg-gradient-to-r from-green-100 to-emerald-100 p-3 dark:from-green-900/40 dark:to-emerald-900/40">
-                <p className="font-black text-emerald-700 dark:text-emerald-200">🎯 ¡Misión completada!</p>
+                <p className="font-black text-emerald-700 dark:text-emerald-200">{t.game.missionDone}</p>
                 {doneMissions.map((m) => (
                   <p key={m.id} className="font-bold text-emerald-600 dark:text-emerald-300">
-                    {m.emoji} {m.description} · +{m.reward} 🪙
+                    {m.emoji} {missionText(t, m)} · +{m.reward} 🪙
                   </p>
                 ))}
               </div>
             )}
             {newAchievements.length > 0 && (
               <div className="mt-4 rounded-2xl bg-gradient-to-r from-yellow-100 to-amber-100 p-3 dark:from-yellow-900/40 dark:to-amber-900/40">
-                <p className="font-black text-amber-700 dark:text-amber-200">🏅 ¡Nuevo logro!</p>
+                <p className="font-black text-amber-700 dark:text-amber-200">{t.game.newAchievement}</p>
                 {newAchievements.map((id) => {
                   const a = ACHIEVEMENTS.find((x) => x.id === id);
                   return (
                     <p key={id} className="font-bold text-amber-600 dark:text-amber-300">
-                      {a?.emoji} {a?.name}
+                      {a?.emoji} {a ? tl(a.name) : id}
                     </p>
                   );
                 })}
@@ -246,14 +248,14 @@ export default function SimonPage() {
                 }}
                 className="btn-3d bg-gradient-to-r from-green-400 to-emerald-500 px-4 py-3 text-xl"
               >
-                🔄 Otra vez
+                🔄 {t.common.playAgain}
               </button>
               <Link
                 href="/games"
                 onClick={() => sfx.click()}
                 className="btn-3d flex items-center justify-center bg-gradient-to-r from-violet-500 to-fuchsia-500 px-4 py-3 text-xl"
               >
-                🎲 Menú
+                🎲 {t.common.menu}
               </Link>
             </div>
           </motion.div>

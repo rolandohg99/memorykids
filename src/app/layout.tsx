@@ -14,7 +14,16 @@ export const metadata: Metadata = {
   description:
     "Juego educativo de memoria para niños de 4 a 10 años: encuentra parejas, responde adivinanzas y gana estrellas.",
   manifest: "/manifest.json",
-  icons: { icon: "/icon.svg" },
+  applicationName: "Memoria Kids",
+  appleWebApp: { capable: true, title: "Memoria Kids", statusBarStyle: "default" },
+  icons: {
+    icon: [
+      { url: "/favicon-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icon.svg", type: "image/svg+xml" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
 };
 
 export const viewport: Viewport = {

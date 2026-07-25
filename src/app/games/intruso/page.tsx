@@ -4,17 +4,18 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import Mascot from "@/components/Mascot";
-import { ACHIEVEMENTS, CATEGORIES, randomPhrase } from "@/lib/data";
+import { ACHIEVEMENTS, CATEGORIES, cardLabel, mascotPhrase } from "@/lib/data";
 import { sfx } from "@/lib/audio";
 import { bigCelebration, smallBurst } from "@/lib/confetti";
+import { missionText, STRINGS, useT } from "@/lib/i18n";
 import { useStore } from "@/lib/store";
-import type { Mission } from "@/lib/types";
+import type { Locale, Mission } from "@/lib/types";
 
 const TOTAL_ROUNDS = 8;
 
 interface Round {
-  categoryName: string;
-  options: { face: string; label: string; isIntruder: boolean }[];
+  categoryName: { es: string; en: string };
+  options: { face: string; label: string; en: string; isIntruder: boolean }[];
 }
 
 function pick<T>(arr: T[], n: number): T[] {
@@ -33,8 +34,8 @@ function makeRound(): Round {
     if (!facesA.has(candidate.face)) intruder = candidate;
   }
   const options = [
-    ...pick(catA.cards, 5).map((c) => ({ face: c.face, label: c.label, isIntruder: false })),
-    { face: intruder.face, label: intruder.label, isIntruder: true },
+    ...pick(catA.cards, 5).map((c) => ({ face: c.face, label: c.label, en: c.en, isIntruder: false })),
+    { face: intruder.face, label: intruder.label, en: intruder.en, isIntruder: true },
   ].sort(() => Math.random() - 0.5);
   return { categoryName: catA.name, options };
 }
@@ -42,29 +43,33 @@ function makeRound(): Round {
 /** Minijuego: encuentra el dibujo que no pertenece al grupo. */
 export default function IntrusoPage() {
   const recordMinigame = useStore((s) => s.recordMinigame);
+  const { t, tl, locale } = useT();
   const [rounds, setRounds] = useState<Round[]>([]);
   const [current, setCurrent] = useState(0);
   const [correct, setCorrect] = useState(0);
   const [score, setScore] = useState(0);
   const [chosen, setChosen] = useState<number | null>(null);
   const [finished, setFinished] = useState(false);
-  const [mascotMsg, setMascotMsg] = useState("¡Encuentra al intruso! 🕵️");
+  const [mascotMsg, setMascotMsg] = useState("");
   const [newAchievements, setNewAchievements] = useState<string[]>([]);
   const [doneMissions, setDoneMissions] = useState<Mission[]>([]);
 
-  const setup = useCallback(() => {
-    setRounds(Array.from({ length: TOTAL_ROUNDS }, makeRound));
-    setCurrent(0);
-    setCorrect(0);
-    setScore(0);
-    setChosen(null);
-    setFinished(false);
-    setNewAchievements([]);
-    setDoneMissions([]);
-    setMascotMsg("¡Encuentra al intruso! 🕵️");
-  }, []);
+  const setup = useCallback(
+    (idioma: Locale) => {
+      setRounds(Array.from({ length: TOTAL_ROUNDS }, makeRound));
+      setCurrent(0);
+      setCorrect(0);
+      setScore(0);
+      setChosen(null);
+      setFinished(false);
+      setNewAchievements([]);
+      setDoneMissions([]);
+      setMascotMsg(STRINGS[idioma].minigames.findIntruder);
+    },
+    []
+  );
 
-  useEffect(() => setup(), [setup]);
+  useEffect(() => setup(locale), [setup, locale]);
 
   const round = rounds[current];
 
@@ -79,10 +84,11 @@ export default function IntrusoPage() {
       smallBurst();
       setCorrect(newCorrect);
       setScore(newScore);
-      setMascotMsg(randomPhrase(["¡Lo encontraste!", "¡Buen ojo!", "¡Detective experto!"]));
+      setMascotMsg(mascotPhrase(locale, "detective"));
     } else {
       sfx.wrong();
-      setMascotMsg(`Era ${round.options.find((o) => o.isIntruder)?.label} 😉`);
+      const intruso = round.options.find((o) => o.isIntruder);
+      setMascotMsg(t.minigames.itWas(intruso ? cardLabel(intruso, locale) : ""));
     }
 
     setTimeout(() => {
@@ -111,12 +117,12 @@ export default function IntrusoPage() {
         <Link
           href="/games"
           className="btn-3d bg-gradient-to-r from-slate-400 to-slate-500 px-4 py-2 text-lg"
-          aria-label="Volver a minijuegos"
+          aria-label={t.minigames.backToGames}
           onClick={() => sfx.click()}
         >
           ⬅
         </Link>
-        <h1 className="text-2xl font-black text-white drop-shadow-md md:text-3xl">🕵️ El Intruso</h1>
+        <h1 className="text-2xl font-black text-white drop-shadow-md md:text-3xl">🕵️ {t.minigames.intrusoName}</h1>
         <div className="kids-panel px-3 py-2 text-lg font-black text-amber-500">🏆 {score}</div>
       </div>
 
@@ -124,10 +130,10 @@ export default function IntrusoPage() {
         <>
           <div className="kids-panel mb-4 p-4 text-center">
             <p className="text-sm font-bold text-slate-500 dark:text-slate-300">
-              Ronda {current + 1} de {TOTAL_ROUNDS}
+              {t.minigames.round(current + 1, TOTAL_ROUNDS)}
             </p>
             <p className="text-xl font-black text-slate-700 dark:text-white">
-              ¿Cuál <span className="text-rose-500">NO</span> es de {round.categoryName}?
+              {t.minigames.whichIsNot(tl(round.categoryName))}
             </p>
           </div>
 
@@ -149,7 +155,7 @@ export default function IntrusoPage() {
                   whileTap={chosen === null ? { scale: 0.92 } : undefined}
                   onClick={() => choose(i)}
                   className={`flex aspect-square items-center justify-center rounded-3xl border-4 border-amber-300 text-5xl shadow-lg md:text-6xl ${style}`}
-                  aria-label={opt.label}
+                  aria-label={cardLabel(opt, locale)}
                   disabled={chosen !== null}
                 >
                   <span aria-hidden>{opt.face}</span>
@@ -178,30 +184,34 @@ export default function IntrusoPage() {
               {correct >= 6 ? "🎉" : "🕵️"}
             </div>
             <h2 className="mt-2 text-3xl font-black text-violet-600 dark:text-violet-300">
-              {correct === TOTAL_ROUNDS ? "¡PERFECTO!" : correct >= 6 ? "¡MUY BIEN!" : "¡Buen intento!"}
+              {correct === TOTAL_ROUNDS
+                ? t.minigames.perfect
+                : correct >= 6
+                  ? t.minigames.veryGood
+                  : t.minigames.goodTry}
             </h2>
             <p className="mt-2 text-xl font-black text-slate-600 dark:text-slate-200">
-              Aciertos: {correct}/{TOTAL_ROUNDS} · 🏆 {score} puntos
+              {t.minigames.hits(correct, TOTAL_ROUNDS, score)}
             </p>
 
             {doneMissions.length > 0 && (
               <div className="mt-4 rounded-2xl bg-gradient-to-r from-green-100 to-emerald-100 p-3 dark:from-green-900/40 dark:to-emerald-900/40">
-                <p className="font-black text-emerald-700 dark:text-emerald-200">🎯 ¡Misión completada!</p>
+                <p className="font-black text-emerald-700 dark:text-emerald-200">{t.game.missionDone}</p>
                 {doneMissions.map((m) => (
                   <p key={m.id} className="font-bold text-emerald-600 dark:text-emerald-300">
-                    {m.emoji} {m.description} · +{m.reward} 🪙
+                    {m.emoji} {missionText(t, m)} · +{m.reward} 🪙
                   </p>
                 ))}
               </div>
             )}
             {newAchievements.length > 0 && (
               <div className="mt-4 rounded-2xl bg-gradient-to-r from-yellow-100 to-amber-100 p-3 dark:from-yellow-900/40 dark:to-amber-900/40">
-                <p className="font-black text-amber-700 dark:text-amber-200">🏅 ¡Nuevo logro!</p>
+                <p className="font-black text-amber-700 dark:text-amber-200">{t.game.newAchievement}</p>
                 {newAchievements.map((id) => {
                   const a = ACHIEVEMENTS.find((x) => x.id === id);
                   return (
                     <p key={id} className="font-bold text-amber-600 dark:text-amber-300">
-                      {a?.emoji} {a?.name}
+                      {a?.emoji} {a ? tl(a.name) : id}
                     </p>
                   );
                 })}
@@ -213,18 +223,18 @@ export default function IntrusoPage() {
                 type="button"
                 onClick={() => {
                   sfx.click();
-                  setup();
+                  setup(locale);
                 }}
                 className="btn-3d bg-gradient-to-r from-green-400 to-emerald-500 px-4 py-3 text-xl"
               >
-                🔄 Otra vez
+                🔄 {t.common.playAgain}
               </button>
               <Link
                 href="/games"
                 onClick={() => sfx.click()}
                 className="btn-3d flex items-center justify-center bg-gradient-to-r from-violet-500 to-fuchsia-500 px-4 py-3 text-xl"
               >
-                🎲 Menú
+                🎲 {t.common.menu}
               </Link>
             </div>
           </motion.div>

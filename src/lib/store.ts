@@ -12,15 +12,18 @@ import {
   SHOP_CARDBACKS,
   todayKey,
 } from "./data";
-import type { GameResult, MinigameResult, Mission, ShopKind } from "./types";
+import type { GameResult, Locale, MinigameResult, Mission, ShopKind } from "./types";
 
 export interface Settings {
+  /** Idioma de la interfaz y del contenido. */
+  locale: Locale;
   sound: boolean;
   music: boolean;
   dark: boolean;
   narration: boolean;
   highContrast: boolean;
-  english: boolean; // muestra y pronuncia el vocabulario también en inglés
+  /** Modo bilingüe: al encontrar una pareja muestra la palabra en los dos idiomas. */
+  bilingual: boolean;
   sessionLimitMin: number; // 0 = sin límite (Zona de padres)
 }
 
@@ -124,12 +127,13 @@ const initialShop = (): ShopState => ({
 });
 
 const initialSettings: Settings = {
+  locale: "es",
   sound: true,
   music: true,
   dark: false,
   narration: false,
   highContrast: false,
-  english: false,
+  bilingual: false,
   sessionLimitMin: 0,
 };
 
@@ -522,7 +526,13 @@ export const useStore = create<Store>()(
         if (!fusionado.profiles.some((p) => p.id === fusionado.activeId)) {
           fusionado.activeId = fusionado.profiles[0].id;
         }
-        fusionado.settings = { ...initialSettings, ...fusionado.settings };
+        // "english" era el nombre anterior del modo bilingüe
+        const antiguo = fusionado.settings as Partial<Settings> & { english?: boolean };
+        fusionado.settings = {
+          ...initialSettings,
+          ...fusionado.settings,
+          bilingual: fusionado.settings?.bilingual ?? antiguo?.english ?? false,
+        };
         return fusionado;
       },
     }

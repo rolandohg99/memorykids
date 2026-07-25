@@ -1,6 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
+import { useT } from "@/lib/i18n";
 import type { ShopCardBack } from "@/lib/types";
 
 interface Props {
@@ -29,6 +30,8 @@ export default function MemoryCard({
   golden = false,
   isAudio = false,
 }: Props) {
+  const { t } = useT();
+
   return (
     <motion.button
       type="button"
@@ -37,7 +40,7 @@ export default function MemoryCard({
       whileTap={!disabled && !flipped ? { scale: 0.93 } : undefined}
       animate={matched ? { scale: [1, 1.15, 1], rotate: [0, 4, -4, 0] } : undefined}
       transition={{ duration: 0.5 }}
-      aria-label={flipped ? (isAudio ? `Carta de sonido: ${label}` : label) : "Carta boca abajo"}
+      aria-label={flipped ? (isAudio ? t.game.soundCard(label) : label) : t.game.cardFaceDown}
       disabled={disabled && !flipped}
     >
       <div className={`flip-inner ${flipped ? "flipped" : ""}`}>
@@ -64,9 +67,7 @@ export default function MemoryCard({
           )}
           <span
             className={`select-none ${
-              isText && !isAudio
-                ? "text-3xl md:text-5xl font-black text-violet-600"
-                : "text-3xl md:text-5xl"
+              isText && !isAudio ? "text-3xl md:text-5xl font-black text-violet-600" : "text-3xl md:text-5xl"
             }`}
             aria-hidden
           >

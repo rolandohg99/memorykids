@@ -47,6 +47,9 @@ Decisión clave: **el juego es offline-first**. Todo el gameplay funciona sin ba
 ```
 memoria/
 ├─ docker-compose.yml          # servicio db (PostgreSQL 16 + volumen pgdata)
+├─ brand/                      # arte fuente (SVG) + assets de la ficha de Play
+├─ android/twa-manifest.json   # plantilla de empaquetado TWA (Bubblewrap)
+├─ scripts/generar-iconos.mjs  # SVG → PNG (npm run iconos)
 ├─ package.json                # frontend; script dev:all orquesta todo
 ├─ tailwind.config.ts          # darkMode:"class", animaciones float/wiggle/pop
 ├─ public/                     # manifest.json, sw.js, icon.svg  (PWA)
@@ -65,7 +68,8 @@ memoria/
 │  │  ├─ Mascot.tsx  Stars.tsx  BigButton.tsx  MissionsPanel.tsx
 │  │  └─ AppShell.tsx          # tema, fondo equipado, SW, música
 │  └─ lib/
-│     ├─ types.ts              # tipos compartidos del dominio
+│     ├─ types.ts              # tipos compartidos del dominio (incl. Localized)
+│     ├─ i18n.ts               # diccionario ES/EN de la interfaz + useT()
 │     ├─ data.ts               # ⭐ contenido base (cats/adivinanzas/tienda/misiones/logros)
 │     ├─ store.ts              # estado persistente por perfil + migraciones
 │     ├─ api.ts                # cliente API: participantes, partidas (cola offline), progreso, contenido
@@ -106,7 +110,7 @@ Zustand con `persist` en `localStorage`, clave **`memoria-kids`**, `version: 2`.
 
 ```ts
 Store = {
-  settings: { sound, music, dark, narration, highContrast, english, sessionLimitMin },
+  settings: { locale, sound, music, dark, narration, highContrast, bilingual, sessionLimitMin },
   profiles: Profile[],          // multi-perfil
   activeId: string,
 }
@@ -147,11 +151,27 @@ Sin archivos de audio: todo se **sintetiza con Web Audio API** (osciladores + en
 - Utilidades propias: `.btn-3d` (botón con "grosor" tipo Duolingo), `.kids-panel` (panel translúcido), `.flip-scene/.flip-inner/.flip-face` (volteo 3D por CSS).
 - `prefers-reduced-motion: reduce` desactiva animaciones y transiciones.
 
-### 3.6 PWA
+### 3.6 Internacionalización (español / inglés)
 
-`public/manifest.json` (standalone, es, icono SVG) + `public/sw.js` registrado en AppShell: cache **network-first con fallback a caché** del mismo origen, versionada (`memoria-kids-v1` — bump manual al cambiar assets críticos). La app funciona offline tras la primera visita e instalable en Android/iOS/escritorio.
+Sin librería de i18n: el volumen no lo justifica y así no hay dependencia extra ni ficheros JSON sueltos.
 
-### 3.7 Sincronización con la API (`src/lib/api.ts`)
+- **Interfaz** (`src/lib/i18n.ts`): diccionario tipado `STRINGS = { es, en }`. `en` se declara como `typeof es`, así **el compilador obliga a traducir cada clave nueva**. Los textos con datos son funciones (`level: (n) => ...`), no plantillas sueltas por el código.
+- **Contenido** (`src/lib/data.ts`): categorías, adivinanzas, logros, tienda y modos usan el tipo `Localized = { es, en }`; las cartas guardan `label` (es) + `en`. Helpers compactos `L()`, `c()` y `r()` mantienen legible el fichero pese a las 80 adivinanzas bilingües.
+- **Hook**: `useT()` devuelve `{ t, tl, locale, voiceLang }` — `t` es el diccionario de UI, `tl(x)` resuelve un `Localized`. Durante el primer render fuerza español (igual que el HTML del build) y cambia al idioma real tras montar: **sin error de hidratación**.
+- **Misiones**: guardan la clave (`key`), no el texto, y `missionText()` traduce al vuelo (tolera misiones guardadas por versiones anteriores, que llevaban `description` en español).
+- **Voz**: `VOICE_LANG` mapea el idioma a `es-ES`/`en-US`; el modo bilingüe pronuncia la palabra en ambos.
+- **Documento**: `AppShell` sincroniza `document.documentElement.lang` y `document.title` con el idioma (los metadatos de Next se generan en el build y no pueden ser dinámicos por cliente).
+- **Contenido del panel admin**: la base de datos guarda una sola lengua (español). Al descargar contenido, `api.ts` recupera el inglés del contenido local cuando el texto coincide y, si no, muestra el español en ambos idiomas.
+
+### 3.7 PWA y assets de marca
+
+`public/manifest.json` con `id`, `scope`, `categories`, `display_override` e iconos PNG **192**, **512** y **maskable 512** (requisito de Android/Play) además del SVG. `public/sw.js` registrado en AppShell: cache **network-first con fallback a caché** del mismo origen, versionada (`memoria-kids-v2` — subir la versión al cambiar assets críticos). Instalable en Android/iOS/escritorio y funcional sin conexión tras la primera visita.
+
+**Generación de iconos**: el arte vive en [`brand/`](../brand) como SVG de formas puras (sin texto ni emojis: los rasterizadores no incorporan fuentes de emoji y saldrían cuadros vacíos). `npm run iconos` ([scripts/generar-iconos.mjs](../scripts/generar-iconos.mjs)) los convierte con **sharp** a todos los PNG de `public/`, más el icono 512 y el gráfico destacado 1024×500 de la ficha de Play. Es la única fuente: no edites los PNG a mano.
+
+`public/.well-known/assetlinks.json` (plantilla) queda servido por Next desde `public/` — verificado con `curl`; es lo que valida el dominio para la TWA.
+
+### 3.8 Sincronización con la API (`src/lib/api.ts`)
 
 Toda la comunicación con el backend vive aquí y sigue una regla: **nunca romper el juego**. `request()` aplica `AbortController` con timeout de 6 s y lanza `ApiError` (con `status`) solo cuando el servidor respondió; un fallo de red es un error distinto, y eso permite diferenciar "nombre repetido" (409) de "no hay servidor".
 
@@ -169,10 +189,10 @@ Detalles de diseño:
 
 - **Mapeo remoto → dominio**: `aCategoria()` traduce el modelo en español de la BD (`cartas`, `adivinanzas`, `respuestas`) al tipo `Category` del juego, recuperando las **traducciones al inglés** desde el contenido local por etiqueta (la BD aún no las guarda).
 - **Filtro de calidad**: solo se aceptan categorías con ≥ 12 cartas y ≥ 1 adivinanza, para que una categoría a medio crear en el panel no rompa el modo difícil.
-- **Dónde se dispara**: `GameBoard.finishGame` llama a `enviarPartida` si el perfil activo tiene `token` (lee el store con `useStore.getState()`, sin suscribirse); `useCategories()` refresca el contenido en cada carga; la sincronización del progreso la orquesta `sync.ts` (§3.8).
+- **Dónde se dispara**: `GameBoard.finishGame` llama a `enviarPartida` si el perfil activo tiene `token` (lee el store con `useStore.getState()`, sin suscribirse); `useCategories()` refresca el contenido en cada carga; la sincronización del progreso la orquesta `sync.ts` (§3.9).
 - El modo 2 jugadores no se sincroniza (es modo fiesta y no escribe estado).
 
-### 3.8 Orquestador de sincronización (`src/lib/sync.ts`)
+### 3.9 Orquestador de sincronización (`src/lib/sync.ts`)
 
 **Modelo mental**: el cliente es el motor del juego (calcula puntos, misiones y logros), así que es la **fuente de verdad**; el servidor guarda su instantánea y deriva los totales para el ranking.
 
@@ -183,7 +203,7 @@ Detalles de diseño:
 - **Cambio de jugador**: `reiniciarSincronizacion()` limpia la huella y vuelve a fusionar (la pantalla de perfiles lo llama al crear, entrar y cambiar de perfil).
 - `applyRemoteProgress` rellena huecos con los valores iniciales (tolerante a instantáneas de versiones anteriores) y **regenera las misiones** si la instantánea no es de hoy.
 
-### 3.9 Panel admin (`src/app/admin/page.tsx`)
+### 3.10 Panel admin (`src/app/admin/page.tsx`)
 
 Cliente puro contra la API (`NEXT_PUBLIC_API_URL`, default `http://localhost:4000/api`). Token JWT en `localStorage['mk-admin-token']`; verifica `usuario.rol === 'ADMIN'` en el login. Helper `api(path, options, token)` con manejo de errores uniforme. Pestañas: Resumen, Contenido (CRUD cartas/adivinanzas), Ranking, Usuarios.
 
@@ -227,9 +247,9 @@ Cliente puro contra la API (`NEXT_PUBLIC_API_URL`, default `http://localhost:400
 | `GET /api/admin/resumen` | ADMIN | Totales + partidas por categoría + últimos 7 días |
 | `GET /api/admin/usuarios` · `DELETE /api/admin/usuarios/:id` | ADMIN | Gestión de usuarios (un admin no puede autoborrarse) |
 
-### 4.4 Participantes con nombre único (`PlayersService`)
+### 4.4 Participantes con apodo único (`PlayersService`)
 
-Identidad pensada para niños: **sin contraseña**, solo un nombre que nadie más puede usar.
+Identidad pensada para niños: **sin contraseña**, solo un apodo que nadie más puede usar. La interfaz pide explícitamente un apodo inventado (no el nombre real) por las políticas de apps infantiles; el modelo de datos lo llama `nombre` por compatibilidad.
 
 - `Usuario.nombreClave` (columna `TEXT UNIQUE`, nullable) guarda el nombre **normalizado**: `trim` → espacios colapsados → minúsculas → `normalize("NFD")` sin marcas diacríticas. Así "Sofía", "sofia" y "SOFIA" colisionan; el `nombre` original se conserva para mostrarlo tal cual lo escribió el niño.
 - Es nullable a propósito: las cuentas con correo y el admin no participan de este espacio de nombres (el índice único de Postgres ignora los `NULL`).
@@ -307,6 +327,7 @@ Importa directamente `CATEGORIES`, `ACHIEVEMENTS`, `SHOP_*` y `XP_PER_LEVEL` **d
 | `cd backend && npx prisma migrate dev` | Crear/aplicar migraciones (interactivo; en entornos no interactivos: escribir el SQL en `prisma/migrations/<ts>_<nombre>/migration.sql` y aplicar con `npx prisma migrate deploy`) |
 | `cd backend && npx prisma db seed` | Poblar contenido + admin |
 | `cd backend && npx prisma studio` | Explorador visual de la BD |
+| `npm run iconos` | Regenera todos los PNG (app + ficha de Play) desde `brand/*.svg` |
 
 ### Advertencias operativas
 

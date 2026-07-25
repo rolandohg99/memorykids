@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { levelForXp } from "@/lib/data";
 import { sfx } from "@/lib/audio";
+import { useT } from "@/lib/i18n";
 import { useStore } from "@/lib/store";
 import { ApiError, apiViva, comprobarNombre, entrarJugador, registrarJugador } from "@/lib/api";
 import { reiniciarSincronizacion, sincronizarPerfil } from "@/lib/sync";
@@ -14,7 +15,7 @@ const PROFILE_EMOJIS = ["🐻", "🦊", "🐼", "🐨", "🦁", "🐯", "🐸", 
 
 type Estado = "idle" | "checking" | "libre" | "ocupado" | "corto";
 
-/** Selección, registro y creación de participantes. */
+/** Selección, registro y creación de participantes (identidad por apodo). */
 export default function ProfilesPage() {
   const router = useRouter();
   const profiles = useStore((s) => s.profiles);
@@ -22,12 +23,12 @@ export default function ProfilesPage() {
   const addProfile = useStore((s) => s.addProfile);
   const switchProfile = useStore((s) => s.switchProfile);
   const deleteProfile = useStore((s) => s.deleteProfile);
+  const { t } = useT();
 
   const [modo, setModo] = useState<"lista" | "crear" | "entrar">("lista");
   const [name, setName] = useState("");
   const [emoji, setEmoji] = useState(PROFILE_EMOJIS[1]);
   const [estado, setEstado] = useState<Estado>("idle");
-  const [motivo, setMotivo] = useState("");
   const [error, setError] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [online, setOnline] = useState<boolean | null>(null);
@@ -40,7 +41,7 @@ export default function ProfilesPage() {
     apiViva().then(setOnline);
   }, []);
 
-  /** Comprueba contra el servidor que el nombre no esté repetido (con rebote). */
+  /** Comprueba contra el servidor que el apodo no esté repetido (con rebote). */
   const revisarNombre = useCallback((valor: string) => {
     if (debounce.current) clearTimeout(debounce.current);
     const limpio = valor.trim();
@@ -53,7 +54,6 @@ export default function ProfilesPage() {
       try {
         const res = await comprobarNombre(limpio);
         setEstado(res.disponible ? "libre" : "ocupado");
-        setMotivo(res.motivo ?? "");
       } catch {
         setEstado("idle"); // sin servidor: se permite crear solo en este dispositivo
       }
@@ -68,7 +68,6 @@ export default function ProfilesPage() {
     setName("");
     setEstado("idle");
     setError("");
-    setMotivo("");
   };
 
   const crear = async () => {
@@ -87,10 +86,10 @@ export default function ProfilesPage() {
       router.push("/");
     } catch (e) {
       if (e instanceof ApiError) {
-        // El servidor respondió: el nombre está repetido o no es válido
+        // El servidor respondió: el apodo está repetido o no es válido
         sfx.wrong();
         setEstado(e.status === 409 ? "ocupado" : "idle");
-        setError(e.message);
+        if (e.status !== 409) setError(e.message);
       } else {
         // Sin servidor: se crea solo en este dispositivo
         sfx.click();
@@ -122,11 +121,7 @@ export default function ProfilesPage() {
       router.push("/");
     } catch (e) {
       sfx.wrong();
-      setError(
-        e instanceof ApiError
-          ? "No encontramos a ese jugador. ¿Quieres registrarte?"
-          : "No hay conexión con el servidor ahora mismo."
-      );
+      setError(e instanceof ApiError ? t.profiles.notFound : t.profiles.noConnection);
     } finally {
       setEnviando(false);
     }
@@ -134,13 +129,11 @@ export default function ProfilesPage() {
 
   const pista = () => {
     if (error) return { texto: error, clase: "text-rose-600 dark:text-rose-400" };
-    if (estado === "checking") return { texto: "Comprobando…", clase: "text-slate-400" };
-    if (estado === "corto") return { texto: "Escribe al menos 2 letras", clase: "text-amber-600" };
-    if (estado === "libre") return { texto: "✅ ¡Ese nombre está libre!", clase: "text-green-600 dark:text-green-400" };
-    if (estado === "ocupado")
-      return { texto: `❌ ${motivo || "Ese nombre ya está en uso"}`, clase: "text-rose-600 dark:text-rose-400" };
-    if (online === false)
-      return { texto: "📴 Sin servidor: se guardará solo en este dispositivo", clase: "text-slate-400" };
+    if (estado === "checking") return { texto: t.profiles.checking, clase: "text-slate-400" };
+    if (estado === "corto") return { texto: t.profiles.tooShort, clase: "text-amber-600" };
+    if (estado === "libre") return { texto: t.profiles.free, clase: "text-green-600 dark:text-green-400" };
+    if (estado === "ocupado") return { texto: t.profiles.taken, clase: "text-rose-600 dark:text-rose-400" };
+    if (online === false) return { texto: t.profiles.offlineNote, clase: "text-slate-400" };
     return null;
   };
 
@@ -152,12 +145,12 @@ export default function ProfilesPage() {
         <Link
           href="/"
           className="btn-3d bg-gradient-to-r from-slate-400 to-slate-500 px-4 py-2 text-lg"
-          aria-label="Volver al inicio"
+          aria-label={t.common.backHome}
           onClick={() => sfx.click()}
         >
           ⬅
         </Link>
-        <h1 className="text-3xl font-black text-white drop-shadow-md md:text-4xl">👦👧 ¿Quién juega?</h1>
+        <h1 className="text-3xl font-black text-white drop-shadow-md md:text-4xl">{t.profiles.title}</h1>
       </div>
 
       <div className="flex flex-col gap-3">
@@ -178,27 +171,29 @@ export default function ProfilesPage() {
                 reiniciarSincronizacion();
                 router.push("/");
               }}
-              aria-label={`Jugar como ${p.name}`}
+              aria-label={t.profiles.playAs(p.name)}
             >
-              <span className="text-5xl" aria-hidden>{p.emoji}</span>
+              <span className="text-5xl" aria-hidden>
+                {p.emoji}
+              </span>
               <span>
                 <span className="block text-xl font-black text-slate-700 dark:text-white">
                   {p.name}{" "}
                   <span
                     className="text-sm"
-                    title={p.token ? "Registrado en el servidor" : "Solo en este dispositivo"}
-                    aria-label={p.token ? "Registrado en el servidor" : "Solo en este dispositivo"}
+                    title={p.token ? t.profiles.syncedTitle : t.profiles.localTitle}
+                    aria-label={p.token ? t.profiles.syncedTitle : t.profiles.localTitle}
                   >
                     {p.token ? "☁️" : "📴"}
                   </span>
                 </span>
                 <span className="block text-sm font-bold text-slate-500 dark:text-slate-300">
-                  Nivel {levelForXp(p.stats.xp)} · 🪙 {p.stats.coins} · 🏆 {p.stats.wins} victorias
+                  {t.profiles.stats(levelForXp(p.stats.xp), p.stats.coins, p.stats.wins)}
                 </span>
               </span>
               {p.id === activeProfileId && (
                 <span className="ml-auto rounded-full bg-green-100 px-3 py-1 text-sm font-black text-green-600 dark:bg-green-900/50 dark:text-green-300">
-                  ✓ Jugando
+                  {t.profiles.playing}
                 </span>
               )}
             </button>
@@ -214,7 +209,7 @@ export default function ProfilesPage() {
                     }}
                     className="rounded-full bg-red-500 px-3 py-2 text-sm font-black text-white"
                   >
-                    Sí, borrar
+                    {t.profiles.yesDelete}
                   </button>
                   <button
                     type="button"
@@ -224,7 +219,7 @@ export default function ProfilesPage() {
                     }}
                     className="rounded-full bg-slate-300 px-3 py-2 text-sm font-black text-slate-600"
                   >
-                    No
+                    {t.profiles.no}
                   </button>
                 </div>
               ) : (
@@ -235,7 +230,7 @@ export default function ProfilesPage() {
                     setConfirmDelete(p.id);
                   }}
                   className="rounded-full bg-slate-200 px-3 py-2 text-lg dark:bg-slate-700"
-                  aria-label={`Quitar el perfil de ${p.name} de este dispositivo`}
+                  aria-label={t.profiles.removeAria(p.name)}
                 >
                   🗑
                 </button>
@@ -254,7 +249,7 @@ export default function ProfilesPage() {
               }}
               className="btn-3d bg-gradient-to-r from-sky-400 to-blue-500 px-6 py-4 text-xl"
             >
-              ➕ Nuevo jugador
+              {t.profiles.newPlayer}
             </button>
             <button
               type="button"
@@ -265,22 +260,26 @@ export default function ProfilesPage() {
               }}
               className="btn-3d bg-gradient-to-r from-violet-500 to-fuchsia-500 px-6 py-4 text-xl"
             >
-              🔑 Ya me registré
+              {t.profiles.alreadyRegistered}
             </button>
           </div>
         ) : (
           <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} className="kids-panel p-5">
             <h2 className="text-xl font-black text-slate-700 dark:text-white">
-              {modo === "crear" ? "➕ Nuevo jugador" : "🔑 Entrar con mi nombre"}
+              {modo === "crear" ? t.profiles.newPlayer : t.profiles.enterTitle}
             </h2>
             <p className="mb-3 text-sm font-bold text-slate-500 dark:text-slate-300">
-              {modo === "crear"
-                ? "Elige un nombre que nadie más esté usando. ¡Será tuyo!"
-                : "Escribe el nombre con el que te registraste para recuperar tu progreso."}
+              {modo === "crear" ? t.profiles.createNote : t.profiles.enterNote}
             </p>
 
+            {modo === "crear" && (
+              <div className="mb-3 rounded-2xl bg-amber-100 p-3 text-sm font-bold text-amber-800 dark:bg-amber-900/40 dark:text-amber-100">
+                👨‍👩‍👧 <strong>{t.profiles.parentsNoteTitle}</strong> {t.profiles.parentsNote}
+              </div>
+            )}
+
             <label className="block text-lg font-black text-slate-700 dark:text-white" htmlFor="profile-name">
-              {modo === "crear" ? "¿Cómo te llamas?" : "Tu nombre de jugador"}
+              {modo === "crear" ? t.profiles.yourNickname : t.profiles.yourNicknameEnter}
             </label>
             <input
               id="profile-name"
@@ -293,7 +292,7 @@ export default function ProfilesPage() {
                 setError("");
                 if (modo === "crear") revisarNombre(e.target.value);
               }}
-              placeholder="Tu nombre"
+              placeholder={t.profiles.placeholder}
               className={`mt-2 w-full rounded-2xl border-4 bg-white px-4 py-3 text-xl font-bold text-slate-700 outline-none dark:bg-slate-800 dark:text-white ${
                 estado === "ocupado" || error
                   ? "border-rose-300 focus:border-rose-500"
@@ -309,7 +308,7 @@ export default function ProfilesPage() {
 
             {modo === "crear" && (
               <>
-                <p className="mt-2 text-lg font-black text-slate-700 dark:text-white">Elige tu animalito:</p>
+                <p className="mt-2 text-lg font-black text-slate-700 dark:text-white">{t.profiles.chooseAnimal}</p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {PROFILE_EMOJIS.map((e) => (
                     <button
@@ -322,7 +321,7 @@ export default function ProfilesPage() {
                       className={`rounded-2xl p-2 text-3xl transition ${
                         emoji === e ? "bg-yellow-300 scale-110 shadow-lg" : "bg-slate-100 dark:bg-slate-700"
                       }`}
-                      aria-label={`Avatar ${e}`}
+                      aria-label={t.profiles.avatarAria(e)}
                       aria-pressed={emoji === e}
                     >
                       {e}
@@ -339,7 +338,7 @@ export default function ProfilesPage() {
                 onClick={modo === "crear" ? crear : entrar}
                 className="btn-3d bg-gradient-to-r from-green-400 to-emerald-500 px-4 py-3 text-lg disabled:opacity-40"
               >
-                {enviando ? "…" : modo === "crear" ? "✓ ¡Crear!" : "🔑 Entrar"}
+                {enviando ? "…" : modo === "crear" ? t.profiles.create : t.profiles.enter}
               </button>
               <button
                 type="button"
@@ -350,16 +349,14 @@ export default function ProfilesPage() {
                 }}
                 className="btn-3d bg-gradient-to-r from-slate-400 to-slate-500 px-4 py-3 text-lg"
               >
-                Cancelar
+                {t.common.cancel}
               </button>
             </div>
           </motion.div>
         )}
       </div>
 
-      <p className="mt-5 text-center text-sm font-bold text-white/80">
-        ☁️ = tu progreso cuenta para el ranking · 📴 = solo en este dispositivo
-      </p>
+      <p className="mt-5 text-center text-sm font-bold text-white/80">{t.profiles.legend}</p>
     </main>
   );
 }

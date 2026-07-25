@@ -3,11 +3,15 @@
  * Estrategia: network-first con caché de respaldo, para que el juego
  * siga funcionando sin internet una vez visitado.
  */
-const CACHE = "memoria-kids-v1";
+const CACHE = "memoria-kids-v2";
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(["/", "/manifest.json", "/icon.svg"])));
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((cache) => cache.addAll(["/", "/manifest.json", "/icon.svg", "/icon-192.png", "/icon-512.png"]))
+  );
 });
 
 self.addEventListener("activate", (event) => {

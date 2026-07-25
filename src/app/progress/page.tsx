@@ -5,6 +5,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { levelForXp, xpProgress, XP_PER_LEVEL } from "@/lib/data";
 import { sfx } from "@/lib/audio";
+import { useT } from "@/lib/i18n";
 import { useActiveProfile, useActiveStats } from "@/lib/store";
 import { useCategories } from "@/lib/useCategories";
 import { ranking as fetchRanking } from "@/lib/api";
@@ -12,7 +13,9 @@ import { ranking as fetchRanking } from "@/lib/api";
 function StatTile({ emoji, label, value, color }: { emoji: string; label: string; value: string; color: string }) {
   return (
     <div className={`rounded-3xl p-4 shadow-lg ${color}`}>
-      <p className="text-3xl" aria-hidden>{emoji}</p>
+      <p className="text-3xl" aria-hidden>
+        {emoji}
+      </p>
       <p className="mt-1 text-2xl font-black text-white">{value}</p>
       <p className="text-sm font-bold text-white/90">{label}</p>
     </div>
@@ -24,6 +27,7 @@ export default function ProgressPage() {
   const stats = useActiveStats();
   const profile = useActiveProfile();
   const { categories } = useCategories();
+  const { t, tl } = useT();
   const [mounted, setMounted] = useState(false);
   const [top, setTop] = useState<Awaited<ReturnType<typeof fetchRanking>> | null>(null);
 
@@ -57,19 +61,19 @@ export default function ProgressPage() {
         <Link
           href="/"
           className="btn-3d bg-gradient-to-r from-slate-400 to-slate-500 px-4 py-2 text-lg"
-          aria-label="Volver al inicio"
+          aria-label={t.common.backHome}
           onClick={() => sfx.click()}
         >
           ⬅
         </Link>
-        <h1 className="text-3xl font-black text-white drop-shadow-md md:text-4xl">⭐ Tu progreso</h1>
+        <h1 className="text-3xl font-black text-white drop-shadow-md md:text-4xl">{t.progress.title}</h1>
       </div>
 
       {/* Nivel */}
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="kids-panel mb-4 p-5">
         <div className="flex items-center justify-between">
-          <p className="text-2xl font-black text-violet-600 dark:text-violet-300">🎖 Nivel {level}</p>
-          <p className="text-xl font-black text-amber-500">🪙 {stats.coins} monedas</p>
+          <p className="text-2xl font-black text-violet-600 dark:text-violet-300">🎖 {t.common.level(level)}</p>
+          <p className="text-xl font-black text-amber-500">{t.progress.coins(stats.coins)}</p>
         </div>
         <div
           className="mt-2 h-5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"
@@ -77,7 +81,7 @@ export default function ProgressPage() {
           aria-valuenow={Math.round(progress)}
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-label="Progreso hacia el siguiente nivel"
+          aria-label={t.progress.progressToNextAria}
         >
           <motion.div
             className="h-full rounded-full bg-gradient-to-r from-violet-500 to-fuchsia-500"
@@ -87,39 +91,46 @@ export default function ProgressPage() {
           />
         </div>
         <p className="mt-1 text-sm font-bold text-slate-500 dark:text-slate-300">
-          {xpProgress(stats.xp)} / {XP_PER_LEVEL} XP para el nivel {level + 1}
+          {t.progress.xpToNext(xpProgress(stats.xp), XP_PER_LEVEL, level + 1)}
         </p>
       </motion.div>
 
       {/* Estadísticas principales */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-        <StatTile emoji="🎮" label="Partidas jugadas" value={`${stats.games}`} color="bg-gradient-to-br from-sky-400 to-blue-500" />
-        <StatTile emoji="🏆" label="Victorias" value={`${stats.wins}`} color="bg-gradient-to-br from-green-400 to-emerald-500" />
-        <StatTile emoji="🎯" label="Precisión" value={`${accuracy}%`} color="bg-gradient-to-br from-amber-400 to-orange-500" />
-        <StatTile emoji="🧠" label="Adivinanzas" value={`${riddleAccuracy}%`} color="bg-gradient-to-br from-violet-400 to-purple-500" />
-        <StatTile emoji="🔥" label="Racha actual" value={`${stats.currentStreak}`} color="bg-gradient-to-br from-rose-400 to-red-500" />
-        <StatTile emoji="👑" label="Mejor puntuación" value={`${stats.best}`} color="bg-gradient-to-br from-fuchsia-400 to-pink-500" />
-        <StatTile emoji="⏱" label="Tiempo promedio" value={`${avgTime}s`} color="bg-gradient-to-br from-teal-400 to-cyan-500" />
-        <StatTile emoji="🃏" label="Parejas encontradas" value={`${stats.pairs}`} color="bg-gradient-to-br from-indigo-400 to-blue-600" />
-        <StatTile emoji="❤️" label="Favorita" value={favorite && (stats.categoriesPlayed[favorite.id] ?? 0) > 0 ? favorite.emoji : "—"} color="bg-gradient-to-br from-orange-400 to-amber-500" />
+        <StatTile emoji="🎮" label={t.progress.gamesPlayed} value={`${stats.games}`} color="bg-gradient-to-br from-sky-400 to-blue-500" />
+        <StatTile emoji="🏆" label={t.progress.wins} value={`${stats.wins}`} color="bg-gradient-to-br from-green-400 to-emerald-500" />
+        <StatTile emoji="🎯" label={t.progress.accuracy} value={`${accuracy}%`} color="bg-gradient-to-br from-amber-400 to-orange-500" />
+        <StatTile emoji="🧠" label={t.progress.riddles} value={`${riddleAccuracy}%`} color="bg-gradient-to-br from-violet-400 to-purple-500" />
+        <StatTile emoji="🔥" label={t.progress.currentStreak} value={`${stats.currentStreak}`} color="bg-gradient-to-br from-rose-400 to-red-500" />
+        <StatTile emoji="👑" label={t.progress.bestScore} value={`${stats.best}`} color="bg-gradient-to-br from-fuchsia-400 to-pink-500" />
+        <StatTile emoji="⏱" label={t.progress.avgTime} value={`${avgTime}s`} color="bg-gradient-to-br from-teal-400 to-cyan-500" />
+        <StatTile emoji="🃏" label={t.progress.pairsFound} value={`${stats.pairs}`} color="bg-gradient-to-br from-indigo-400 to-blue-600" />
+        <StatTile
+          emoji="❤️"
+          label={t.progress.favorite}
+          value={favorite && (stats.categoriesPlayed[favorite.id] ?? 0) > 0 ? favorite.emoji : "—"}
+          color="bg-gradient-to-br from-orange-400 to-amber-500"
+        />
       </div>
 
       {/* Gráfico de partidas por categoría */}
       <div className="kids-panel mt-4 p-5">
-        <h2 className="mb-3 text-xl font-black text-slate-700 dark:text-white">📊 Partidas por categoría</h2>
+        <h2 className="mb-3 text-xl font-black text-slate-700 dark:text-white">{t.progress.byCategory}</h2>
         <div className="flex flex-col gap-2">
           {categories.map((cat) => {
             const plays = stats.categoriesPlayed[cat.id] ?? 0;
             return (
               <div key={cat.id} className="flex items-center gap-2">
-                <span className="w-8 text-2xl" aria-hidden>{cat.emoji}</span>
+                <span className="w-8 text-2xl" aria-hidden>
+                  {cat.emoji}
+                </span>
                 <div className="h-6 flex-1 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-700">
                   <motion.div
                     className={`h-full rounded-full bg-gradient-to-r ${cat.gradient}`}
                     initial={{ width: 0 }}
                     animate={{ width: `${(plays / maxPlays) * 100}%` }}
                     transition={{ duration: 0.7 }}
-                    aria-label={`${cat.name}: ${plays} partidas`}
+                    aria-label={t.progress.categoryGames(tl(cat.name), plays)}
                   />
                 </div>
                 <span className="w-8 text-right font-black text-slate-600 dark:text-slate-200">{plays}</span>
@@ -132,7 +143,7 @@ export default function ProgressPage() {
       {/* Ranking global (solo jugadores registrados) */}
       {profile.token && top && top.length > 0 && (
         <div className="kids-panel mt-4 p-5">
-          <h2 className="mb-3 text-xl font-black text-slate-700 dark:text-white">🏆 Mejores jugadores</h2>
+          <h2 className="mb-3 text-xl font-black text-slate-700 dark:text-white">{t.progress.topPlayers}</h2>
           <ol className="grid gap-2">
             {top.slice(0, 10).map((r, i) => {
               const soyYo = r.usuario.nombre === profile.name;
@@ -145,7 +156,7 @@ export default function ProgressPage() {
                 >
                   <span className="font-black text-slate-700 dark:text-white">
                     {["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`} {r.usuario.avatar} {r.usuario.nombre}
-                    {soyYo && " (¡tú!)"}
+                    {soyYo && t.progress.you}
                   </span>
                   <span className="text-sm font-bold text-slate-500 dark:text-slate-300">⭐ {r.xp} XP</span>
                 </li>
@@ -158,11 +169,9 @@ export default function ProgressPage() {
       {/* Pegatinas coleccionadas */}
       <div className="kids-panel mt-4 mb-8 p-5">
         <h2 className="mb-3 text-xl font-black text-slate-700 dark:text-white">
-          🎟 Pegatinas ({stats.stickers.length}/{categories.length})
+          {t.progress.stickers(stats.stickers.length, categories.length)}
         </h2>
-        <p className="mb-3 text-sm font-bold text-slate-500 dark:text-slate-300">
-          Gana 3 estrellas en una categoría para conseguir su pegatina.
-        </p>
+        <p className="mb-3 text-sm font-bold text-slate-500 dark:text-slate-300">{t.progress.stickersNote}</p>
         <div className="flex flex-wrap gap-3">
           {categories.map((cat) => (
             <span
@@ -171,7 +180,11 @@ export default function ProgressPage() {
                 stats.stickers.includes(cat.id) ? "animate-pop drop-shadow-lg" : "opacity-25 grayscale"
               }`}
               role="img"
-              aria-label={stats.stickers.includes(cat.id) ? `Pegatina de ${cat.name} conseguida` : `Pegatina de ${cat.name} bloqueada`}
+              aria-label={
+                stats.stickers.includes(cat.id)
+                  ? t.progress.stickerGot(tl(cat.name))
+                  : t.progress.stickerLocked(tl(cat.name))
+              }
             >
               {cat.emoji}
             </span>

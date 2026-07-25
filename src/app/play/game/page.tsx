@@ -4,12 +4,14 @@ import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import GameBoard from "@/components/GameBoard";
 import { getMode } from "@/lib/data";
+import { useT } from "@/lib/i18n";
 import { findCategory, useCategories } from "@/lib/useCategories";
 import Link from "next/link";
 
 function GameLoader() {
   const params = useSearchParams();
   const { categories } = useCategories();
+  const { t } = useT();
   const category = findCategory(categories, params.get("cat") ?? "animales");
   const mode = getMode(params.get("mode") ?? "easy");
   const players = params.get("players") === "2" ? 2 : 1;
@@ -18,9 +20,9 @@ function GameLoader() {
   if (!category || !mode) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-4">
-        <p className="text-2xl font-black text-white">Categoría no encontrada 😢</p>
+        <p className="text-2xl font-black text-white">{t.game.categoryNotFound}</p>
         <Link href="/play" className="btn-3d bg-gradient-to-r from-violet-500 to-fuchsia-500 px-6 py-3 text-xl">
-          Elegir otra
+          {t.game.chooseAnother}
         </Link>
       </div>
     );
@@ -38,11 +40,7 @@ function GameLoader() {
 
 export default function GamePage() {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-dvh items-center justify-center text-6xl animate-wiggle">🃏</div>
-      }
-    >
+    <Suspense fallback={<div className="flex min-h-dvh items-center justify-center text-6xl animate-wiggle">🃏</div>}>
       <GameLoader />
     </Suspense>
   );
