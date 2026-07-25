@@ -29,11 +29,11 @@ docker compose up -d db          # PostgreSQL 16 en Docker
 cd backend
 npm install
 npx prisma migrate dev           # crea las tablas
-npx prisma db seed               # contenido + admin (admin@memoria.kids / admin123)
+npx prisma db seed               # contenido + admin (imprime UNA vez una contraseña aleatoria)
 npm run build && npm start      # API → http://localhost:4000/api
 ```
 
-Panel administrativo: `http://localhost:3000/admin` (inicia sesión con la cuenta admin; **cambia la contraseña inicial**).
+Panel administrativo: `http://localhost:3000/admin` (inicia sesión con la cuenta admin y **cambia la contraseña** desde 🔐 Cuenta).
 
 ## 🎮 Qué incluye (Fase 1 — frontend completo y jugable)
 
@@ -60,7 +60,7 @@ Panel administrativo: `http://localhost:3000/admin` (inicia sesión con la cuent
 | **Accesibilidad** | Botones grandes, `aria-labels`, roles ARIA, foco visible, `prefers-reduced-motion`, narración con síntesis de voz, táctil |
 | **PWA** | `manifest.json` + Service Worker (funciona sin conexión, instalable en Android/iOS/escritorio), iconos PNG 192/512/maskable y assets listos para Google Play |
 | **Privacidad** | Página pública `/privacidad` (borrador a completar) enlazada desde la Zona de padres |
-| **Participantes** | Registro con **apodo único** (sin contraseña, con aviso para adultos de no usar el nombre real): validación en vivo, ignora mayúsculas y acentos; 🔑 reingreso desde otro dispositivo |
+| **Participantes** | Registro con **apodo único** (con aviso para adultos de no usar el nombre real) y **código de reingreso** de 8 caracteres mostrado una sola vez; el reingreso desde otro dispositivo exige apodo + código |
 | **Sincronización** | Progreso **completo** en la nube (XP, monedas, compras, misiones, logros, récords): se guarda solo tras cada cambio y se recupera en otro dispositivo con 🔑. Sin conexión todo queda en cola y se reintenta. El contenido del panel admin llega al juego con respaldo local |
 | **Ranking** | Top 10 de jugadores visible en Progreso, con tu fila resaltada |
 | **Persistencia** | Progreso guardado automáticamente en `localStorage` (Zustand persist) |
@@ -99,7 +99,7 @@ API **NestJS + Prisma + PostgreSQL** en [`backend/`](backend/), con el esquema e
 | Área | Endpoints |
 | --- | --- |
 | **Auth (JWT)** | `POST /api/auth/registro`, `POST /api/auth/login`, `POST /api/auth/invitado` (jugar sin correo), `GET /api/auth/perfil` |
-| **Participantes** | `GET /api/jugadores/disponible?nombre=`, `POST /api/jugadores` (nombre único), `POST /api/jugadores/entrar`, `GET /api/jugadores` |
+| **Participantes** | `GET /api/jugadores/disponible?nombre=`, `POST /api/jugadores` (apodo único → devuelve el código), `POST /api/jugadores/entrar` (apodo + código) |
 | **Contenido** | `GET /api/categorias` (público, con cartas y adivinanzas); CRUD admin de categorías, cartas y adivinanzas con respuestas |
 | **Partidas** | `POST /api/partidas` (histórico por categoría), `GET /api/partidas/mias` |
 | **Progreso** | `GET/PUT /api/progreso` — instantánea completa del jugador + totales para el ranking + logros |
@@ -112,7 +112,7 @@ Seguridad: rutas protegidas con guard JWT (401) y guard de rol ADMIN (403). Vali
 
 ### Próximos pasos sugeridos
 
-1. **Endurecer la identidad** — sin contraseña, quien sepa un nombre puede entrar con él: PIN opcional o vinculación al correo del adulto.
+1. **Recuperar el código de reingreso** — hoy, si se pierde, no hay forma de migrar la cuenta: correo opcional del adulto para restablecerlo.
 2. **Validar el progreso en servidor** — hoy el cliente es la autoridad (recalcular XP desde el histórico si el ranking llega a tener consecuencias).
 3. **Subida real de archivos** — endpoint con multer/S3 para imágenes y audios del panel.
 4. Nuevos juegos educativos (rompecabezas, matemáticas, lectura) como rutas que reutilizan la gamificación existente.

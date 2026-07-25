@@ -1,8 +1,8 @@
-import { ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
+import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import * as bcrypt from "bcryptjs";
 import { PrismaService } from "../prisma/prisma.service";
-import type { InvitadoDto, LoginDto, RegistroDto } from "./auth.dto";
+import type { CambiarPasswordDto, InvitadoDto, LoginDto, RegistroDto } from "./auth.dto";
 import type { JwtPayload } from "./jwt-auth.guard";
 import type { Usuario } from "@prisma/client";
 
@@ -63,6 +63,25 @@ export class AuthService {
       },
     });
     return this.buildSession(usuario);
+  }
+
+  /**
+   * Cambio de contraseña de una cuenta con correo (el admin, sobre todo).
+   * Sin esto, rotar la credencial inicial obligaba a tocar la base de datos.
+   */
+  async cambiarPassword(userId: string, dto: CambiarPasswordDto) {
+    const usuario = await this.prisma.usuario.findUnique({ where: { id: userId } });
+    if (!usuario?.passwordHash || !(await bcrypt.compare(dto.passwordActual, usuario.passwordHash))) {
+      throw new UnauthorizedException("La contraseña actual no es correcta");
+    }
+    if (dto.passwordActual === dto.passwordNueva) {
+      throw new BadRequestException("La nueva contraseña debe ser distinta");
+    }
+    await this.prisma.usuario.update({
+      where: { id: userId },
+      data: { passwordHash: await bcrypt.hash(dto.passwordNueva, 10) },
+    });
+    return { cambiada: true };
   }
 
   async perfil(userId: string) {

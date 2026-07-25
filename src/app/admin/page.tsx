@@ -32,7 +32,7 @@ const inputCls =
   "w-full rounded-xl border-2 border-slate-200 bg-white px-3 py-2 text-slate-800 outline-none focus:border-violet-400 dark:border-slate-600 dark:bg-slate-800 dark:text-white";
 const btnCls = "rounded-xl px-4 py-2 font-bold text-white shadow transition hover:opacity-90 disabled:opacity-40";
 
-type Tab = "resumen" | "contenido" | "ranking" | "usuarios";
+type Tab = "resumen" | "contenido" | "ranking" | "usuarios" | "cuenta";
 
 export default function AdminPage() {
   const [token, setToken] = useState<string | null>(null);
@@ -95,6 +95,7 @@ export default function AdminPage() {
                 ["contenido", "📚 Contenido"],
                 ["ranking", "🏆 Ranking"],
                 ["usuarios", "👥 Usuarios"],
+                ["cuenta", "🔐 Cuenta"],
               ] as [Tab, string][]
             ).map(([id, label]) => (
               <button
@@ -113,6 +114,7 @@ export default function AdminPage() {
           {tab === "contenido" && <Contenido token={token} onError={setError} />}
           {tab === "ranking" && <Ranking onError={setError} />}
           {tab === "usuarios" && <Usuarios token={token} onError={setError} />}
+          {tab === "cuenta" && <Cuenta token={token} onError={setError} onLogout={logout} />}
         </>
       )}
     </main>
@@ -120,7 +122,8 @@ export default function AdminPage() {
 }
 
 function LoginForm({ onLogin, onError }: { onLogin: (t: string) => void; onError: (e: string) => void }) {
-  const [email, setEmail] = useState("admin@memoria.kids");
+  // Sin correo precargado: no hay que sugerir qué cuenta atacar
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -399,6 +402,101 @@ function Ranking({ onError }: { onError: (e: string) => void }) {
         ))}
       </ol>
     </div>
+  );
+}
+
+/** Cambio de contraseña del administrador: permite rotar la credencial inicial. */
+function Cuenta({
+  token,
+  onError,
+  onLogout,
+}: {
+  token: string;
+  onError: (e: string) => void;
+  onLogout: () => void;
+}) {
+  const [actual, setActual] = useState("");
+  const [nueva, setNueva] = useState("");
+  const [repetir, setRepetir] = useState("");
+  const [ok, setOk] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (nueva !== repetir) return onError("La nueva contraseña y su repetición no coinciden");
+    setLoading(true);
+    try {
+      await api(
+        "/auth/cambiar-password",
+        { method: "POST", body: JSON.stringify({ passwordActual: actual, passwordNueva: nueva }) },
+        token
+      );
+      setOk(true);
+      setActual("");
+      setNueva("");
+      setRepetir("");
+      // El token sigue siendo válido, pero cerrar sesión evita dejarla abierta
+      setTimeout(onLogout, 2500);
+    } catch (err) {
+      onError(err instanceof Error ? err.message : "Error");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="kids-panel max-w-md p-5">
+      <h3 className="font-black text-slate-700 dark:text-white">🔐 Cambiar contraseña</h3>
+      <p className="mt-1 text-sm font-bold text-slate-500 dark:text-slate-300">
+        Si la instalación se sembró con una contraseña generada, cámbiala aquí. Mínimo 10 caracteres.
+      </p>
+      {ok && (
+        <p className="mt-3 rounded-xl bg-green-100 px-4 py-2 font-bold text-green-700">
+          ✓ Contraseña cambiada. Vuelve a iniciar sesión.
+        </p>
+      )}
+      <label className="mt-3 block text-sm font-bold text-slate-500 dark:text-slate-300" htmlFor="pass-actual">
+        Contraseña actual
+      </label>
+      <input
+        id="pass-actual"
+        type="password"
+        className={inputCls}
+        value={actual}
+        onChange={(e) => setActual(e.target.value)}
+        required
+        autoComplete="current-password"
+      />
+      <label className="mt-3 block text-sm font-bold text-slate-500 dark:text-slate-300" htmlFor="pass-nueva">
+        Nueva contraseña
+      </label>
+      <input
+        id="pass-nueva"
+        type="password"
+        className={inputCls}
+        value={nueva}
+        minLength={10}
+        onChange={(e) => setNueva(e.target.value)}
+        required
+        autoComplete="new-password"
+      />
+      <label className="mt-3 block text-sm font-bold text-slate-500 dark:text-slate-300" htmlFor="pass-repetir">
+        Repite la nueva contraseña
+      </label>
+      <input
+        id="pass-repetir"
+        type="password"
+        className={inputCls}
+        value={repetir}
+        minLength={10}
+        onChange={(e) => setRepetir(e.target.value)}
+        required
+        autoComplete="new-password"
+      />
+      <button type="submit" disabled={loading} className={`${btnCls} mt-4 bg-violet-600`}>
+        {loading ? "Cambiando..." : "Cambiar contraseña"}
+      </button>
+    </form>
   );
 }
 

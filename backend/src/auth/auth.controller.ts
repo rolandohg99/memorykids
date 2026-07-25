@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Post, Req, UseGuards } from "@nestjs/common";
 import { AuthService } from "./auth.service";
-import { InvitadoDto, LoginDto, RegistroDto } from "./auth.dto";
+import { CambiarPasswordDto, InvitadoDto, LoginDto, RegistroDto } from "./auth.dto";
 import { JwtAuthGuard, JwtPayload } from "./jwt-auth.guard";
 
 @Controller("auth")
@@ -26,5 +26,11 @@ export class AuthController {
   @Get("perfil")
   perfil(@Req() req: { user: JwtPayload }) {
     return this.auth.perfil(req.user.sub);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post("cambiar-password")
+  cambiarPassword(@Req() req: { user: JwtPayload }, @Body() dto: CambiarPasswordDto) {
+    return this.auth.cambiarPassword(req.user.sub, dto);
   }
 }

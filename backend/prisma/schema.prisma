@@ -30,6 +30,10 @@ model Usuario {
   /// Nombre en minúsculas y sin acentos: garantiza que no se repitan
   /// participantes ("Ana", "ana" y "ANA" son el mismo jugador).
   nombreClave   String?         @unique
+  /// Hash del código de reingreso del participante. El apodo es público
+  /// (aparece en el ranking), así que no puede servir de credencial: para
+  /// recuperar la cuenta en otro dispositivo hace falta este código.
+  codigoHash    String?
   avatar        String          @default("🦉")
   rol           Rol             @default(NINO)
   passwordHash  String? // null para invitados o login con Google

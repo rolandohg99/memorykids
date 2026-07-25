@@ -8,11 +8,27 @@ import { GamesModule } from "./games/games.module";
 import { ProgressModule } from "./progress/progress.module";
 import { AdminModule } from "./admin/admin.module";
 
+/**
+ * Secreto de firma de los tokens. Sin valor por defecto a propósito: si
+ * faltara, la API arrancaría firmando con una clave conocida y cualquiera
+ * podría fabricarse un token de administrador. Mejor no arrancar.
+ */
+function exigirSecretoJwt(): string {
+  const secreto = process.env.JWT_SECRET;
+  if (!secreto || secreto.length < 32) {
+    throw new Error(
+      "JWT_SECRET no está definido o es demasiado corto (mínimo 32 caracteres). " +
+        "Genera uno con: node -e \"console.log(require('crypto').randomBytes(48).toString('base64url'))\""
+    );
+  }
+  return secreto;
+}
+
 @Module({
   imports: [
     JwtModule.register({
       global: true,
-      secret: process.env.JWT_SECRET ?? "dev-secret",
+      secret: exigirSecretoJwt(),
       signOptions: { expiresIn: "7d" },
     }),
     PrismaModule,

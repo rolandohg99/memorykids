@@ -81,6 +81,8 @@ export interface Profile {
   apiId?: string;
   /** Token JWT del participante: permite enviar sus partidas a la API. */
   token?: string;
+  /** Código de reingreso, para poder recuperar la cuenta en otro dispositivo. */
+  codigo?: string;
   stats: Stats;
   shop: ShopState;
   missions: MissionsState;
@@ -143,6 +145,7 @@ const makeProfile = (name: string, emoji: string, cuenta?: Cuenta): Profile => (
   emoji,
   apiId: cuenta?.id,
   token: cuenta?.token,
+  codigo: cuenta?.codigo,
   stats: initialStats(),
   shop: initialShop(),
   missions: { date: todayKey(), missions: createDailyMissions() },
@@ -152,6 +155,7 @@ const makeProfile = (name: string, emoji: string, cuenta?: Cuenta): Profile => (
 export interface Cuenta {
   id: string;
   token: string;
+  codigo?: string;
 }
 
 /** Evalúa qué logros cumple el jugador con las estadísticas dadas. */

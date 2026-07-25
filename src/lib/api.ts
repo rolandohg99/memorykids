@@ -25,6 +25,8 @@ export interface Jugador {
 export interface Sesion {
   token: string;
   jugador: Jugador;
+  /** Solo al registrarse: código de reingreso, se muestra una única vez. */
+  codigo?: string;
 }
 
 export class ApiError extends Error {
@@ -71,13 +73,9 @@ export const comprobarNombre = (nombre: string) =>
 export const registrarJugador = (nombre: string, avatar: string) =>
   request<Sesion>("/jugadores", { method: "POST", body: JSON.stringify({ nombre, avatar }) });
 
-export const entrarJugador = (nombre: string) =>
-  request<Sesion>("/jugadores/entrar", { method: "POST", body: JSON.stringify({ nombre }) });
-
-export const listarJugadores = () =>
-  request<
-    { id: string; nombre: string; avatar: string; estadistica: { partidas: number; victorias: number; xp: number } | null }[]
-  >("/jugadores");
+/** Reingreso desde otro dispositivo: el apodo es público, el código no. */
+export const entrarJugador = (nombre: string, codigo: string) =>
+  request<Sesion>("/jugadores/entrar", { method: "POST", body: JSON.stringify({ nombre, codigo }) });
 
 export const ranking = () =>
   request<

@@ -229,9 +229,12 @@ Varios niños pueden compartir el dispositivo. Cada perfil tiene nombre, un anim
 - Mientras se escribe, la app comprueba en vivo si está libre: **✅ ¡Ese apodo está libre!** o **❌ Ese apodo ya está en uso** (y el botón de crear se bloquea).
 - La comparación **ignora mayúsculas y acentos**: "Sofía", "sofia" y "SOFIA" serían el mismo participante, así no hay duplicados disfrazados.
 - Reglas del apodo: 2 a 20 caracteres, solo letras (con ñ y acentos), números y espacios.
-- No hay contraseña: la identidad de un niño es su apodo, y es el adulto quien administra desde el panel.
 
-**🔑 Ya me registré.** Si el niño ya tiene su apodo (por ejemplo, jugaba en otra tablet), lo escribe y recupera su cuenta en ese dispositivo.
+**🔑 Código secreto.** Al terminar el registro, la app muestra **una sola vez** un código de 8 caracteres (por ejemplo `RTD4-C96B`) y pide al adulto que lo apunte. Hace falta para recuperar la cuenta en otro dispositivo: el apodo por sí solo no vale, porque es público (aparece en el ranking) y cualquiera podría suplantar al niño. El código queda guardado en el dispositivo y se puede consultar en la lista de jugadores con **🔑 Ver código**.
+
+**🔑 Ya me registré.** Para recuperar la cuenta en otra tablet o móvil se escriben **apodo y código**. Se admite con o sin guion y en minúsculas. Si alguno de los dos no es correcto, el mensaje es el mismo («El apodo o el código no son correctos»), para no revelar qué apodos existen.
+
+> Si se pierde el código no hay forma de recuperar la cuenta desde otro dispositivo: el progreso sigue intacto en el dispositivo donde se creó.
 
 **Indicadores del listado**: ☁️ = registrado en el servidor (sus partidas suman al ranking) · 📴 = perfil solo local (creado sin conexión). El juego funciona igual en ambos casos.
 
@@ -287,7 +290,7 @@ Acompaña todas las pantallas de juego con globos de texto: da la bienvenida, ce
 
 ## 10. Panel administrativo (`/admin`)
 
-Herramienta para el equipo que opera la app (requiere cuenta con rol **ADMIN**; inicial: `admin@memoria.kids` / `admin123`, cámbiese tras la instalación).
+Herramienta para el equipo que opera la app (requiere cuenta con rol **ADMIN**). El seed crea la cuenta con una contraseña **aleatoria que se imprime una sola vez** por consola —o la de `SEED_ADMIN_PASSWORD` si la defines—; cámbiala desde 🔐 Cuenta tras la instalación.
 
 | Pestaña | Funciones |
 | --- | --- |
@@ -295,6 +298,7 @@ Herramienta para el equipo que opera la app (requiere cuenta con rol **ADMIN**; 
 | 📚 Contenido | Por categoría: ver/agregar/eliminar **cartas** (nombre + emoji, opcionalmente URL de imagen/audio) y **adivinanzas** (pregunta, explicación y 3 respuestas marcando la correcta) |
 | 🏆 Ranking | Top 20 jugadores por experiencia, con victorias y mejor puntuación |
 | 👥 Usuarios | Lista de participantes con sus estadísticas (aquí "partidas" incluye **todos los juegos**, minijuegos incluidos); eliminar usuarios |
+| 🔐 Cuenta | Cambiar la contraseña del administrador (obligatorio tras la instalación: el seed genera una contraseña aleatoria que se muestra una sola vez) |
 
 > Dos cifras de "partidas" conviven a propósito: en Resumen es el histórico del juego de memoria (lo que permite el gráfico por categoría); en Usuarios es el total de cada jugador, que incluye los minijuegos.
 
@@ -308,7 +312,7 @@ Los cambios de contenido quedan en la base de datos central y **no requieren toc
 
 | Rol | Cómo se obtiene | Qué puede hacer |
 | --- | --- | --- |
-| **Participante** | ➕ Nuevo jugador en el juego: apodo único, sin contraseña | Jugar, sumar al ranking, recuperar su cuenta en otro dispositivo con 🔑 Ya me registré |
+| **Participante** | ➕ Nuevo jugador en el juego: apodo único + código de reingreso | Jugar, sumar al ranking, recuperar su cuenta en otro dispositivo con 🔑 Ya me registré (apodo + código) |
 | **Perfil local** | Se crea si no hay servidor disponible | Jugar con todo el progreso guardado en ese dispositivo (sin ranking) |
 | **Cuenta con correo** | `POST /api/auth/registro` (aún sin pantalla en el juego) | Igual que participante, con contraseña |
 | **ADMIN** | Creado por el seed o por otro admin | Todo lo anterior + panel administrativo |

@@ -6,6 +6,7 @@
  * Ejecutar: npm run prisma:seed
  */
 import { PrismaClient } from "@prisma/client";
+import { randomBytes } from "node:crypto";
 import * as bcrypt from "bcryptjs";
 import {
   ACHIEVEMENTS,
@@ -20,21 +21,41 @@ const prisma = new PrismaClient();
 
 async function main() {
   // ---- Usuario administrador ----
-  const adminEmail = "admin@memoria.kids";
-  const admin = await prisma.usuario.upsert({
-    where: { email: adminEmail },
-    update: {},
-    create: {
-      email: adminEmail,
-      nombre: "Admin",
-      avatar: "🛠️",
-      rol: "ADMIN",
-      passwordHash: await bcrypt.hash("admin123", 10),
-      estadistica: { create: {} },
-      configuracion: { create: {} },
-    },
-  });
-  console.log(`✔ Admin listo: ${admin.email} (contraseña inicial: admin123)`);
+  // La contraseña nunca es fija: o la define el entorno, o se genera al azar y
+  // se muestra una única vez. Una credencial por defecto conocida sería una
+  // puerta abierta al panel en cuanto la instalación esté publicada.
+  const adminEmail = process.env.SEED_ADMIN_EMAIL ?? "admin@memoria.kids";
+  const existeAdmin = await prisma.usuario.findUnique({ where: { email: adminEmail } });
+
+  if (existeAdmin) {
+    console.log(`• Admin ${adminEmail} ya existe: no se toca su contraseña`);
+  } else {
+    const passwordEntorno = process.env.SEED_ADMIN_PASSWORD;
+    if (passwordEntorno && passwordEntorno.length < 10) {
+      throw new Error("SEED_ADMIN_PASSWORD debe tener al menos 10 caracteres");
+    }
+    const password = passwordEntorno ?? randomBytes(12).toString("base64url");
+
+    await prisma.usuario.create({
+      data: {
+        email: adminEmail,
+        nombre: "Admin",
+        avatar: "🛠️",
+        rol: "ADMIN",
+        passwordHash: await bcrypt.hash(password, 10),
+        estadistica: { create: {} },
+        configuracion: { create: {} },
+      },
+    });
+
+    console.log(`✔ Admin creado: ${adminEmail}`);
+    if (passwordEntorno) {
+      console.log("   contraseña: la de SEED_ADMIN_PASSWORD");
+    } else {
+      console.log(`   contraseña generada (guárdala ahora, no se vuelve a mostrar): ${password}`);
+      console.log("   cámbiala desde el panel: Cuenta → Cambiar contraseña");
+    }
+  }
 
   // ---- Categorías, cartas y adivinanzas ----
   for (const [orden, cat] of CATEGORIES.entries()) {
