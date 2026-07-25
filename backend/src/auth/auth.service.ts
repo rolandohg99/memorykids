@@ -31,10 +31,13 @@ export class AuthService {
   async registro(dto: RegistroDto) {
     const exists = await this.prisma.usuario.findUnique({ where: { email: dto.email } });
     if (exists) throw new ConflictException("Ese correo ya está registrado");
+    // Quien se registra con correo es el adulto de la familia: de su cuenta
+    // cuelgan los perfiles de los hijos (ver FamilyService).
     const usuario = await this.prisma.usuario.create({
       data: {
-        email: dto.email,
+        email: dto.email.trim().toLowerCase(),
         nombre: dto.nombre,
+        rol: "PADRE",
         passwordHash: await bcrypt.hash(dto.password, 10),
         estadistica: { create: {} },
         configuracion: { create: {} },
@@ -44,7 +47,9 @@ export class AuthService {
   }
 
   async login(dto: LoginDto) {
-    const usuario = await this.prisma.usuario.findUnique({ where: { email: dto.email } });
+    const usuario = await this.prisma.usuario.findUnique({
+      where: { email: dto.email.trim().toLowerCase() },
+    });
     if (!usuario?.passwordHash || !(await bcrypt.compare(dto.password, usuario.passwordHash))) {
       throw new UnauthorizedException("Correo o contraseña incorrectos");
     }

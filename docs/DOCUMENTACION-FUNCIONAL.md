@@ -35,6 +35,7 @@ Principios de diseño:
 | Progreso | `/progress` | Estadísticas, gráficos por categoría y colección de pegatinas |
 | Logros | `/achievements` | 12 medallas (conseguidas y bloqueadas) |
 | Perfiles | `/profiles` | Elegir jugador, crear nuevos, borrar |
+| Cuenta de familia | `/cuenta` | Registro/inicio de sesión del adulto y gestión de los perfiles de sus hijos |
 | Zona de padres | `/parents` | Protegida por puerta matemática: límites de tiempo y resumen por hijo |
 | Configuración | `/settings` | Sonido, música, modo oscuro, narración, contraste, inglés, restablecer |
 | Privacidad | `/privacidad` | Política de privacidad pública (requisito de Google Play) |
@@ -232,6 +233,15 @@ Varios niños pueden compartir el dispositivo. Cada perfil tiene nombre, un anim
 
 **🔑 Código secreto.** Al terminar el registro, la app muestra **una sola vez** un código de 8 caracteres (por ejemplo `RTD4-C96B`) y pide al adulto que lo apunte. Hace falta para recuperar la cuenta en otro dispositivo: el apodo por sí solo no vale, porque es público (aparece en el ranking) y cualquiera podría suplantar al niño. El código queda guardado en el dispositivo y se puede consultar en la lista de jugadores con **🔑 Ver código**.
 
+### Dos formas de guardar el progreso en la nube
+
+| Opción | Cómo funciona | Para quién |
+| --- | --- | --- |
+| **☁️ Cuenta de familia** (recomendada) | Un adulto se registra con **correo y contraseña**. Desde `/cuenta` crea los perfiles de sus hijos, que se guardan en la base de datos. Entrando con su correo desde cualquier dispositivo aparecen todos, con su progreso | Familias con más de un dispositivo, o que quieran no depender de un código |
+| **🔑 Apodo + código** | Registro rápido desde el juego, sin correo: apodo único y un código de 8 caracteres que hay que apuntar | Quien no quiera dar un correo |
+
+Ambas conviven: un perfil creado desde la cuenta de familia juega y sincroniza igual que uno creado con apodo y código.
+
 **🔑 Ya me registré.** Para recuperar la cuenta en otra tablet o móvil se escriben **apodo y código**. Se admite con o sin guion y en minúsculas. Si alguno de los dos no es correcto, el mensaje es el mismo («El apodo o el código no son correctos»), para no revelar qué apodos existen.
 
 > Si se pierde el código no hay forma de recuperar la cuenta desde otro dispositivo: el progreso sigue intacto en el dispositivo donde se creó.
@@ -314,7 +324,7 @@ Los cambios de contenido quedan en la base de datos central y **no requieren toc
 | --- | --- | --- |
 | **Participante** | ➕ Nuevo jugador en el juego: apodo único + código de reingreso | Jugar, sumar al ranking, recuperar su cuenta en otro dispositivo con 🔑 Ya me registré (apodo + código) |
 | **Perfil local** | Se crea si no hay servidor disponible | Jugar con todo el progreso guardado en ese dispositivo (sin ranking) |
-| **Cuenta con correo** | `POST /api/auth/registro` (aún sin pantalla en el juego) | Igual que participante, con contraseña |
+| **Adulto (PADRE)** | Registro en `/cuenta` con correo y contraseña (mínimo 10 caracteres) | Crear, listar y borrar los perfiles de sus hijos; abrir la sesión de juego de cada uno. No puede ver ni tocar los perfiles de otra familia |
 | **ADMIN** | Creado por el seed o por otro admin | Todo lo anterior + panel administrativo |
 
 El juego **no exige registro para jugar**: sin conexión, el progreso vive en el dispositivo. El registro añade identidad única y ranking.

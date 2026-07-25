@@ -170,6 +170,47 @@ export async function vaciarCola(): Promise<number> {
   return enviadas;
 }
 
+// ---------- Cuenta de familia (adulto con correo y contraseña) ----------
+
+export interface CuentaAdulto {
+  id: string;
+  nombre: string;
+  email: string | null;
+  rol: "NINO" | "PADRE" | "ADMIN";
+}
+
+export interface PerfilFamiliar {
+  id: string;
+  nombre: string;
+  avatar: string;
+  creadoEn: string;
+  estadistica: { partidas: number; victorias: number; xp: number; monedas: number; mejorPuntaje: number } | null;
+}
+
+interface SesionAdulto {
+  token: string;
+  usuario: CuentaAdulto & { esInvitado: boolean };
+}
+
+export const registrarCuenta = (email: string, password: string, nombre: string) =>
+  request<SesionAdulto>("/auth/registro", { method: "POST", body: JSON.stringify({ email, password, nombre }) });
+
+export const iniciarSesionCuenta = (email: string, password: string) =>
+  request<SesionAdulto>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+
+export const resumenCuenta = (token: string) =>
+  request<{ cuenta: CuentaAdulto; perfiles: PerfilFamiliar[] }>("/cuenta", {}, token);
+
+export const crearPerfilFamiliar = (token: string, nombre: string, avatar: string) =>
+  request<PerfilFamiliar>("/cuenta/perfiles", { method: "POST", body: JSON.stringify({ nombre, avatar }) }, token);
+
+/** Token con el que juega ese hijo (lo pide el adulto autenticado). */
+export const sesionDePerfil = (token: string, perfilId: string) =>
+  request<Sesion>(`/cuenta/perfiles/${perfilId}/sesion`, { method: "POST" }, token);
+
+export const eliminarPerfilFamiliar = (token: string, perfilId: string) =>
+  request<{ eliminado: boolean }>(`/cuenta/perfiles/${perfilId}`, { method: "DELETE" }, token);
+
 // ---------- Progreso completo (sincronización entre dispositivos) ----------
 
 /** Instantánea del progreso local que viaja al servidor. */

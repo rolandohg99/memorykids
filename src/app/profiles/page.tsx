@@ -456,6 +456,14 @@ export default function ProfilesPage() {
         )}
       </div>
 
+      <Link
+        href="/cuenta"
+        onClick={() => sfx.click()}
+        className="btn-3d mt-4 flex items-center justify-center bg-gradient-to-r from-teal-400 to-cyan-600 px-6 py-3 text-lg"
+      >
+        {t.account.linkFromProfiles}
+      </Link>
+
       <p className="mt-5 text-center text-sm font-bold text-white/80">{t.profiles.legend}</p>
     </main>
   );

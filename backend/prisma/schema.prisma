@@ -40,6 +40,11 @@ model Usuario {
   googleId      String?         @unique
   esInvitado    Boolean         @default(false)
   creadoEn      DateTime        @default(now())
+  /// Cuenta de la familia a la que pertenece este perfil infantil.
+  /// Los adultos (rol PADRE) tienen `padreId` nulo y cuelgan de ellos sus hijos.
+  padreId       String?
+  padre         Usuario?        @relation("Familia", fields: [padreId], references: [id], onDelete: Cascade)
+  hijos         Usuario[]       @relation("Familia")
   partidas      Partida[]
   logros        LogroUsuario[]
   estadistica   Estadistica?

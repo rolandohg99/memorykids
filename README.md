@@ -20,6 +20,7 @@ Levanta PostgreSQL en Docker, la API en `http://localhost:4000/api` y el juego e
 npm install
 npm run dev        # desarrollo → http://localhost:3000
 npm run build && npm start   # producción (detén antes el dev server: comparten .next)
+npm test                     # 36 pruebas (Vitest); en backend/ hay otras 18
 ```
 
 **Backend + base de datos (API, ranking y panel admin):**
@@ -60,7 +61,8 @@ Panel administrativo: `http://localhost:3000/admin` (inicia sesión con la cuent
 | **Accesibilidad** | Botones grandes, `aria-labels`, roles ARIA, foco visible, `prefers-reduced-motion`, narración con síntesis de voz, táctil |
 | **PWA** | `manifest.json` + Service Worker (funciona sin conexión, instalable en Android/iOS/escritorio), iconos PNG 192/512/maskable y assets listos para Google Play |
 | **Privacidad** | Página pública `/privacidad` (borrador a completar) enlazada desde la Zona de padres |
-| **Participantes** | Registro con **apodo único** (con aviso para adultos de no usar el nombre real) y **código de reingreso** de 8 caracteres mostrado una sola vez; el reingreso desde otro dispositivo exige apodo + código |
+| **Cuenta de familia** | El adulto se registra con **correo y contraseña** en `/cuenta` y gestiona ahí los perfiles de sus hijos, guardados en la base de datos: entra desde cualquier dispositivo y están todos con su progreso |
+| **Participantes** | Registro alternativo sin correo, con **apodo único** (con aviso para adultos de no usar el nombre real) y **código de reingreso** de 8 caracteres mostrado una sola vez; el reingreso desde otro dispositivo exige apodo + código |
 | **Sincronización** | Progreso **completo** en la nube (XP, monedas, compras, misiones, logros, récords): se guarda solo tras cada cambio y se recupera en otro dispositivo con 🔑. Sin conexión todo queda en cola y se reintenta. El contenido del panel admin llega al juego con respaldo local |
 | **Ranking** | Top 10 de jugadores visible en Progreso, con tu fila resaltada |
 | **Persistencia** | Progreso guardado automáticamente en `localStorage` (Zustand persist) |
@@ -98,7 +100,8 @@ API **NestJS + Prisma + PostgreSQL** en [`backend/`](backend/), con el esquema e
 
 | Área | Endpoints |
 | --- | --- |
-| **Auth (JWT)** | `POST /api/auth/registro`, `POST /api/auth/login`, `POST /api/auth/invitado` (jugar sin correo), `GET /api/auth/perfil` |
+| **Auth (JWT)** | `POST /api/auth/registro` (cuenta de adulto), `POST /api/auth/login`, `POST /api/auth/invitado`, `GET /api/auth/perfil`, `POST /api/auth/cambiar-password` |
+| **Cuenta de familia** | `GET /api/cuenta`, `POST /api/cuenta/perfiles`, `POST /api/cuenta/perfiles/:id/sesion`, `DELETE /api/cuenta/perfiles/:id` |
 | **Participantes** | `GET /api/jugadores/disponible?nombre=`, `POST /api/jugadores` (apodo único → devuelve el código), `POST /api/jugadores/entrar` (apodo + código) |
 | **Contenido** | `GET /api/categorias` (público, con cartas y adivinanzas); CRUD admin de categorías, cartas y adivinanzas con respuestas |
 | **Partidas** | `POST /api/partidas` (histórico por categoría), `GET /api/partidas/mias` |
