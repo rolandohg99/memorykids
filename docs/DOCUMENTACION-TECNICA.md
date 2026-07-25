@@ -235,6 +235,10 @@ Cliente puro contra la API (`NEXT_PUBLIC_API_URL`, default `http://localhost:400
 | `POST /api/jugadores` | — | Registra participante → `{token, jugador, codigo}`; el código solo viaja aquí (409 si el apodo existe, 400 si no cumple) |
 | `POST /api/jugadores/entrar` | — | Reingreso con apodo **+ código** → `{token, jugador}` (401 con el mismo mensaje para apodo o código erróneos) |
 | `POST /api/auth/cambiar-password` | JWT | Rota la contraseña de una cuenta con correo (exige la actual, mínimo 10 caracteres) |
+| `GET /api/cuenta` | JWT + adulto | Datos del adulto y perfiles de sus hijos con estadísticas |
+| `POST /api/cuenta/perfiles` | JWT + adulto | Crea un perfil infantil bajo su cuenta (apodo único) |
+| `POST /api/cuenta/perfiles/:id/sesion` | JWT + adulto | Token de juego de ese hijo (403 si no es suyo) |
+| `DELETE /api/cuenta/perfiles/:id` | JWT + adulto | Borra el perfil y su progreso (403 si no es suyo) |
 | `GET /api/categorias` | — | Categorías activas con cartas y adivinanzas (respuestas ordenadas) |
 | `POST /api/categorias` · `PATCH/DELETE /api/categorias/:id` | ADMIN | CRUD categoría |
 | `POST /api/categorias/:id/cartas` · `PATCH/DELETE /api/cartas/:id` | ADMIN | CRUD carta (`etiqueta`, `cara`, `imagenUrl?`, `audioUrl?`) |
@@ -263,7 +267,16 @@ Identidad pensada para niños: **sin contraseña que memorizar**, un apodo que n
 - Validación del DTO: 2–20 caracteres y regex Unicode `^[\p{L}\p{N} '´-]+$` (letras con acentos/ñ, números, espacios; nada de símbolos ni etiquetas HTML).
 - El token que emite es el mismo JWT del resto de la API (`rol: NINO`), así `POST /api/partidas` funciona sin código especial.
 
-### 4.5 Progreso y separación de responsabilidades
+### 4.5 Cuentas de familia (`FamilyService`)
+
+Segundo camino de identidad, pensado para quien prefiere no depender de un código: el adulto se registra con correo y contraseña (rol `PADRE`) y de su cuenta cuelgan los perfiles de sus hijos mediante la autorrelación `Usuario.padreId` (borrado en cascada).
+
+- **Aislamiento entre familias**: `exigirHijo()` comprueba `hijo.padreId === req.user.sub` antes de dar la sesión de un perfil o borrarlo; sin esa comprobación cualquier adulto autenticado podría manipular los hijos de otra familia (IDOR). Cubierto por `backend/tests/familia.test.ts`.
+- **`AdultoGuard`**: los tokens de perfil infantil (`rol: NINO`) no pueden administrar la familia, aunque sean válidos.
+- El token de juego de cada hijo se emite bajo demanda (`POST /cuenta/perfiles/:id/sesion`) y es el mismo tipo de JWT que usa el resto del juego, así que la sincronización de progreso funciona sin código especial.
+- El registro con correo **normaliza a minúsculas** el email en alta y login, para que no existan dos cuentas que solo difieren en mayúsculas.
+
+### 4.6 Progreso y separación de responsabilidades
 
 Dos endpoints escriben cosas distintas, y esa separación es deliberada para **no contar dos veces** el mismo resultado:
 
@@ -337,6 +350,7 @@ Importa directamente `CATEGORIES`, `ACHIEVEMENTS`, `SHOP_*` y `XP_PER_LEVEL` **d
 | `cd backend && npx prisma db seed` | Poblar contenido + admin |
 | `cd backend && npx prisma studio` | Explorador visual de la BD |
 | `npm run iconos` | Regenera todos los PNG (app + ficha de Play) desde `brand/*.svg` |
+| `npm test` / `cd backend && npm test` | Suite de Vitest del frontend (36) y del backend (18) |
 
 ### Advertencias operativas
 
@@ -363,9 +377,19 @@ Sobre la sincronización y los participantes se verificó además: nombre duplic
 
 Ambos builds de producción compilan sin errores ni warnings de tipos.
 
+**Suite de tests** (`npm test` en la raíz y en `backend/`): **54 pruebas con Vitest**.
+
+| Fichero | Cubre |
+| --- | --- |
+| `tests/contenido.test.ts` | Integridad del contenido: 10 categorías con ≥12 cartas sin repetir, adivinanzas con 2-4 opciones e índice correcto válido, textos presentes en ambos idiomas, tienda con artículo gratuito |
+| `tests/i18n.test.ts` | Que `es` y `en` tengan **exactamente las mismas claves**, que ningún texto quede vacío ni deje un `undefined` al interpolar, frases de mascota simétricas y `missionText` (incluidas misiones de versiones anteriores) |
+| `tests/progreso.test.ts` | El motor del juego: XP y niveles, rachas, pegatinas, logros (incluido "coleccionista"), misiones y sus recompensas, tienda sin saldo negativo, aislamiento entre perfiles y `applyRemoteProgress` |
+| `backend/tests/identidad.test.ts` | Normalización de apodo y código, generación del código (alfabeto y unicidad), que se guarde **solo el hash**, y que el reingreso rechace códigos malos sin permitir enumerar apodos |
+| `backend/tests/familia.test.ts` | Aislamiento entre familias: no dar sesión ni borrar hijos ajenos |
+
 **Limitaciones conocidas / deuda técnica**:
 
-1. **Sin suite de tests automatizados** (unit/e2e). Candidatos de mayor valor: `evaluateAchievements`, `applyMissionProgress`, migración del store, `PlayersService.normalizar`, `vaciarCola`, la fusión por XP de `sync.ts`, guards.
+1. **Faltan pruebas de extremo a extremo del HTTP** (supertest sobre la app Nest) y de los componentes React; lo cubierto hoy es la lógica pura y los servicios con dobles.
 2. **La fusión es "todo o nada" por XP**: si un niño juega en dos dispositivos sin sincronizar entre medias, el de menos XP pierde su avance (no hay fusión campo a campo ni CRDT). Es una decisión consciente por simplicidad y previsibilidad; mitigable subiendo al ocultar la app, que ya se hace.
 3. **El cliente es la autoridad del progreso**: el servidor acepta los totales que le envía el navegador, así que un usuario técnico podría inflar su XP editando el almacenamiento local. Para un ranking con consecuencias reales habría que validar en servidor a partir del histórico de partidas.
 4. Subida de **archivos** (imágenes/audio) no implementada: las cartas aceptan URLs.

@@ -3,6 +3,7 @@ import { JwtModule } from "@nestjs/jwt";
 import { PrismaModule } from "./prisma/prisma.module";
 import { AuthModule } from "./auth/auth.module";
 import { PlayersModule } from "./players/players.module";
+import { FamilyModule } from "./family/family.module";
 import { ContentModule } from "./content/content.module";
 import { GamesModule } from "./games/games.module";
 import { ProgressModule } from "./progress/progress.module";
@@ -34,6 +35,7 @@ function exigirSecretoJwt(): string {
     PrismaModule,
     AuthModule,
     PlayersModule,
+    FamilyModule,
     ContentModule,
     GamesModule,
     ProgressModule,
