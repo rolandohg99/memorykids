@@ -7,10 +7,11 @@ import MemoryCard from "./MemoryCard";
 import RiddleModal from "./RiddleModal";
 import Mascot from "./Mascot";
 import Stars from "./Stars";
-import { ACHIEVEMENTS, MASCOT_PHRASES, randomPhrase } from "@/lib/data";
+import { ACHIEVEMENTS, cardLabel, mascotPhrase } from "@/lib/data";
 import { say, sfx, speak } from "@/lib/audio";
 import { bigCelebration, smallBurst } from "@/lib/confetti";
 import { enviarPartida } from "@/lib/api";
+import { missionText, useT, VOICE_LANG } from "@/lib/i18n";
 import { getActiveProfile, useCardBack, useSessionLimitReached, useStore } from "@/lib/store";
 import type { Category, Mission, ModeConfig, Riddle } from "@/lib/types";
 
@@ -18,7 +19,7 @@ interface DeckCard {
   key: number;
   cardId: string;
   face: string;
-  label: string;
+  label: string; // español
   en: string;
   isAudio: boolean; // modo sonido: esta carta suena en vez de mostrarse
 }
@@ -45,9 +46,11 @@ function shuffle<T>(arr: T[]): T[] {
 export default function GameBoard({ category, mode, players, soundMode }: Props) {
   const recordGame = useStore((s) => s.recordGame);
   const spendCoins = useStore((s) => s.spendCoins);
-  const english = useStore((s) => s.settings.english);
+  const bilingual = useStore((s) => s.settings.bilingual);
   const cardBack = useCardBack();
   const limitReached = useSessionLimitReached();
+  const { t, tl, locale, voiceLang } = useT();
+
   const isTextCategory = category.id === "letras" || category.id === "numeros";
   const twoPlayers = players === 2;
   const timedGame = !twoPlayers && mode.time !== null;
@@ -66,8 +69,7 @@ export default function GameBoard({ category, mode, players, soundMode }: Props)
   const [elapsed, setElapsed] = useState(0);
   const [riddle, setRiddle] = useState<Riddle | null>(null);
   const [riddleStats, setRiddleStats] = useState({ ok: 0, total: 0 });
-  // Valor fijo al inicio; `setupGame` lo aleatoriza ya en el cliente
-  const [mascotMsg, setMascotMsg] = useState(MASCOT_PHRASES.welcome[0]);
+  const [mascotMsg, setMascotMsg] = useState("");
   const [finalStars, setFinalStars] = useState(0);
   const [finalScore, setFinalScore] = useState(0);
   const [newAchievements, setNewAchievements] = useState<string[]>([]);
@@ -96,7 +98,6 @@ export default function GameBoard({ category, mode, players, soundMode }: Props)
     riddleQueue.current = shuffle(category.riddles);
     setDeck(cards);
     setGoldenId(chosen[Math.floor(Math.random() * chosen.length)].id);
-    // El modo sonido no tiene vista previa: se descubre escuchando
     setPhase(soundMode ? "playing" : "preview");
     setPreviewLeft(PREVIEW_SECONDS);
     setFlipped([]);
@@ -109,11 +110,7 @@ export default function GameBoard({ category, mode, players, soundMode }: Props)
     setElapsed(0);
     setRiddle(null);
     setRiddleStats({ ok: 0, total: 0 });
-    setMascotMsg(
-      soundMode
-        ? "🔊 ¡Escucha las cartas y encuentra su dibujo!"
-        : randomPhrase(MASCOT_PHRASES.welcome)
-    );
+    setMascotMsg(soundMode ? t.play.soundNote : mascotPhrase(locale, "welcome"));
     setNewAchievements([]);
     setDoneMissions([]);
     setRevealAll(false);
@@ -124,6 +121,8 @@ export default function GameBoard({ category, mode, players, soundMode }: Props)
     setPPoints({ 1: 0, 2: 0 });
     recorded.current = false;
     checking.current = false;
+    // El idioma no debe reiniciar la partida en curso
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [category, mode, soundMode, twoPlayers]);
 
   useEffect(() => setupGame(), [setupGame]);
@@ -133,23 +132,22 @@ export default function GameBoard({ category, mode, players, soundMode }: Props)
     if (phase !== "preview" || !deck) return;
     if (previewLeft <= 0) {
       setPhase("playing");
-      setMascotMsg(twoPlayers ? "¡Turno del Jugador 1! 🔴" : "¡A encontrar las parejas! 🔍");
+      setMascotMsg(twoPlayers ? t.game.playerTurn(1) : t.game.findPairs);
       return;
     }
-    const t = setTimeout(() => setPreviewLeft((p) => p - 1), 1000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setPreviewLeft((p) => p - 1), 1000);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, previewLeft, deck, twoPlayers]);
 
   // Cronómetro (pausado mientras hay una adivinanza abierta)
   useEffect(() => {
     if (phase !== "playing" || riddle) return;
-    const t = setInterval(() => {
+    const timer = setInterval(() => {
       setElapsed((e) => e + 1);
-      if (timedGame) {
-        setTimeLeft((tl) => (tl !== null ? tl - 1 : tl));
-      }
+      if (timedGame) setTimeLeft((tl2) => (tl2 !== null ? tl2 - 1 : tl2));
     }, 1000);
-    return () => clearInterval(t);
+    return () => clearInterval(timer);
   }, [phase, riddle, timedGame]);
 
   const finishGame = useCallback(
@@ -162,7 +160,7 @@ export default function GameBoard({ category, mode, players, soundMode }: Props)
         setPhase("won");
         sfx.win();
         bigCelebration();
-        setMascotMsg(randomPhrase(MASCOT_PHRASES.win));
+        setMascotMsg(mascotPhrase(locale, "win"));
         return;
       }
 
@@ -199,7 +197,6 @@ export default function GameBoard({ category, mode, players, soundMode }: Props)
       const outcome = recordGame(resultado);
 
       // Sincronización con el servidor: solo si el jugador está registrado.
-      // Si falla, la partida queda en cola y se reintenta después (nunca bloquea).
       const token = getActiveProfile(useStore.getState()).token;
       if (token) void enviarPartida(token, resultado);
 
@@ -212,15 +209,15 @@ export default function GameBoard({ category, mode, players, soundMode }: Props)
       if (won) {
         sfx.win();
         bigCelebration();
-        setMascotMsg(randomPhrase(MASCOT_PHRASES.win));
-        speak(`¡Ganaste! Conseguiste ${total} puntos y ${stars} estrellas.`);
+        setMascotMsg(mascotPhrase(locale, "win"));
+        speak(t.game.winSpeech(total, stars), voiceLang);
       } else {
         sfx.lose();
-        setMascotMsg(randomPhrase(MASCOT_PHRASES.lose));
-        speak("Se acabó el tiempo. ¡Inténtalo de nuevo, tú puedes!");
+        setMascotMsg(mascotPhrase(locale, "lose"));
+        speak(t.game.loseSpeech, voiceLang);
       }
     },
-    [category.id, elapsed, matched.size, mode, recordGame, timeLeft, timedGame, twoPlayers]
+    [category.id, elapsed, matched.size, mode, recordGame, timeLeft, timedGame, twoPlayers, locale, t, voiceLang]
   );
 
   // Derrota por tiempo agotado
@@ -235,7 +232,7 @@ export default function GameBoard({ category, mode, players, soundMode }: Props)
     if (flipped.includes(index) || matched.has(deck[index].cardId)) return;
 
     sfx.flip();
-    if (deck[index].isAudio) say(deck[index].label); // modo sonido: la carta "habla"
+    if (deck[index].isAudio) say(cardLabel(deck[index], locale), voiceLang); // modo sonido: la carta "habla"
     const next = [...flipped, index];
     setFlipped(next);
 
@@ -264,18 +261,20 @@ export default function GameBoard({ category, mode, players, soundMode }: Props)
             setPPoints((pp) => ({ ...pp, [currentPlayer]: pp[currentPlayer] + gained }));
           }
 
+          const nombre = cardLabel(deck[a], locale);
+          const otro = locale === "en" ? deck[a].label : deck[a].en;
           if (isGolden) {
-            setMascotMsg(randomPhrase(MASCOT_PHRASES.golden));
-          } else if (english) {
-            setMascotMsg(`¡${deck[a].label}! 🇬🇧 ${deck[a].en}`);
+            setMascotMsg(mascotPhrase(locale, "golden"));
+          } else if (bilingual) {
+            setMascotMsg(`¡${nombre}! ${locale === "en" ? "🇪🇸" : "🇬🇧"} ${otro}`);
           } else {
-            setMascotMsg(randomPhrase(MASCOT_PHRASES.match));
+            setMascotMsg(mascotPhrase(locale, "match"));
           }
-          if (english) {
-            say(deck[a].label, "es-ES");
-            setTimeout(() => say(deck[a].en, "en-US"), 900);
+          if (bilingual) {
+            say(nombre, voiceLang);
+            setTimeout(() => say(otro, locale === "en" ? VOICE_LANG.es : VOICE_LANG.en), 900);
           } else {
-            speak(`¡Pareja de ${deck[a].label}!`);
+            speak(t.game.pairSpeech(nombre), voiceLang);
           }
 
           // Mostrar adivinanza tras cada pareja encontrada
@@ -303,9 +302,9 @@ export default function GameBoard({ category, mode, players, soundMode }: Props)
           if (twoPlayers) {
             const nextPlayer: PlayerId = currentPlayer === 1 ? 2 : 1;
             setCurrentPlayer(nextPlayer);
-            setMascotMsg(`¡Turno del Jugador ${nextPlayer}! ${nextPlayer === 1 ? "🔴" : "🔵"}`);
+            setMascotMsg(t.game.playerTurn(nextPlayer));
           } else {
-            setMascotMsg(randomPhrase(MASCOT_PHRASES.miss));
+            setMascotMsg(mascotPhrase(locale, "miss"));
           }
         }, 300);
         setTimeout(() => {
@@ -325,7 +324,7 @@ export default function GameBoard({ category, mode, players, soundMode }: Props)
       setPPoints((pp) => ({ ...pp, [currentPlayer]: pp[currentPlayer] + 100 }));
     }
     setRiddle(null);
-    setMascotMsg(randomPhrase(correct ? MASCOT_PHRASES.riddleOk : MASCOT_PHRASES.riddleBad));
+    setMascotMsg(mascotPhrase(locale, correct ? "riddleOk" : "riddleBad"));
 
     if (matched.size === mode.pairs) {
       finishGame(true, {
@@ -342,39 +341,39 @@ export default function GameBoard({ category, mode, players, soundMode }: Props)
   const useHint = () => {
     if (hintUsed || phase !== "playing" || riddle) return;
     if (!spendCoins(15)) {
-      setMascotMsg("Te faltan monedas 🪙 ¡Sigue jugando!");
+      setMascotMsg(t.game.noCoins);
       return;
     }
     sfx.riddleOk();
     setHintUsed(true);
     setRevealAll(true);
-    setMascotMsg("👁 ¡Memoriza rápido!");
+    setMascotMsg(t.game.hintMsg);
     setTimeout(() => setRevealAll(false), 1500);
   };
 
   const useFreeze = () => {
     if (freezeUsed || !timedGame || phase !== "playing" || riddle) return;
     if (!spendCoins(20)) {
-      setMascotMsg("Te faltan monedas 🪙 ¡Sigue jugando!");
+      setMascotMsg(t.game.noCoins);
       return;
     }
     sfx.riddleOk();
     setFreezeUsed(true);
-    setTimeLeft((tl) => (tl !== null ? tl + 15 : tl));
-    setMascotMsg("❄️ ¡15 segundos extra!");
+    setTimeLeft((tl2) => (tl2 !== null ? tl2 + 15 : tl2));
+    setMascotMsg(t.game.freezeMsg);
   };
 
   // Zona de padres: límite de tiempo diario alcanzado
   if (limitReached && phase === "preview") {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
-        <div className="text-8xl animate-float" aria-hidden>🌙</div>
-        <h2 className="text-3xl font-black text-white drop-shadow-md">¡Hora de descansar!</h2>
-        <p className="max-w-sm text-lg font-bold text-white/90">
-          Ya jugaste mucho por hoy. Tus ojos y tu cerebro necesitan una pausa. ¡Mañana seguimos!
-        </p>
+        <div className="text-8xl animate-float" aria-hidden>
+          🌙
+        </div>
+        <h2 className="text-3xl font-black text-white drop-shadow-md">{t.game.restTitle}</h2>
+        <p className="max-w-sm text-lg font-bold text-white/90">{t.game.restMsg}</p>
         <Link href="/" className="btn-3d bg-gradient-to-r from-violet-500 to-fuchsia-500 px-8 py-4 text-xl">
-          🏠 Volver al inicio
+          🏠 {t.common.backHome}
         </Link>
       </div>
     );
@@ -400,20 +399,20 @@ export default function GameBoard({ category, mode, players, soundMode }: Props)
         <Link
           href="/play"
           className="btn-3d bg-gradient-to-r from-slate-400 to-slate-500 px-4 py-2 text-lg"
-          aria-label="Volver a elegir categoría"
+          aria-label={t.game.backToCategories}
           onClick={() => sfx.click()}
         >
           ⬅
         </Link>
         <div className="kids-panel flex items-center gap-2 px-4 py-2 text-lg font-black text-slate-700">
           <span aria-hidden>{category.emoji}</span>
-          <span className="hidden sm:inline">{category.name}</span>
-          <span className="text-violet-500">· {twoPlayers ? "2 Jugadores" : mode.name}</span>
+          <span className="hidden sm:inline">{tl(category.name)}</span>
+          <span className="text-violet-500">· {twoPlayers ? t.game.twoPlayersLabel : tl(mode.name)}</span>
           {soundMode && <span aria-label="modo sonido">🔊</span>}
         </div>
         <div className="flex items-center gap-2">
           {!twoPlayers && (
-            <div className="kids-panel px-3 py-2 text-lg font-black text-amber-500" aria-label={`${score} puntos`}>
+            <div className="kids-panel px-3 py-2 text-lg font-black text-amber-500" aria-label={t.game.pointsAria(score)}>
               🏆 {score}
             </div>
           )}
@@ -422,7 +421,7 @@ export default function GameBoard({ category, mode, players, soundMode }: Props)
               className={`kids-panel px-3 py-2 text-lg font-black ${
                 (timeLeft ?? 0) <= 15 ? "text-red-500 animate-wiggle" : "text-sky-600"
               }`}
-              aria-label={`${timeLeft} segundos restantes`}
+              aria-label={t.game.secondsLeftAria(timeLeft ?? 0)}
             >
               ⏰ {Math.max(timeLeft ?? 0, 0)}s
             </div>
@@ -439,9 +438,9 @@ export default function GameBoard({ category, mode, players, soundMode }: Props)
               className={`rounded-2xl px-5 py-2 text-lg font-black shadow-lg transition-all ${
                 p === 1 ? "bg-rose-400 text-white" : "bg-sky-400 text-white"
               } ${currentPlayer === p && phase === "playing" ? "scale-110 ring-4 ring-yellow-300" : "opacity-70"}`}
-              aria-label={`Jugador ${p}: ${pPairs[p]} parejas, ${pPoints[p]} puntos`}
+              aria-label={t.game.playerScoreAria(p, pPairs[p], pPoints[p])}
             >
-              {p === 1 ? "🔴" : "🔵"} J{p}: {pPairs[p]} 🃏 · {pPoints[p]} pts
+              {p === 1 ? "🔴" : "🔵"} {p === 1 ? "J1" : "J2"}: {pPairs[p]} 🃏 · {pPoints[p]}
             </div>
           ))}
         </div>
@@ -455,7 +454,7 @@ export default function GameBoard({ category, mode, players, soundMode }: Props)
           className="mx-auto mb-3 rounded-full bg-yellow-300 px-6 py-2 text-xl font-black text-yellow-900 shadow-lg"
           aria-live="assertive"
         >
-          👀 ¡Memoriza las cartas! {previewLeft}
+          {t.game.memorize(previewLeft)}
         </motion.div>
       )}
 
@@ -467,7 +466,7 @@ export default function GameBoard({ category, mode, players, soundMode }: Props)
           animate={{ scale: 1 }}
           className="mx-auto mb-2 rounded-full bg-orange-400 px-4 py-1 text-base font-black text-white shadow"
         >
-          🔥 ¡Racha x{streak}!
+          {t.game.streak(streak)}
         </motion.div>
       )}
 
@@ -477,7 +476,7 @@ export default function GameBoard({ category, mode, players, soundMode }: Props)
           <MemoryCard
             key={cardItem.key}
             face={cardItem.face}
-            label={cardItem.label}
+            label={cardLabel(cardItem, locale)}
             isText={isTextCategory}
             back={cardBack}
             golden={cardItem.cardId === goldenId}
@@ -498,9 +497,9 @@ export default function GameBoard({ category, mode, players, soundMode }: Props)
             onClick={useHint}
             disabled={hintUsed}
             className={`btn-3d bg-gradient-to-r from-cyan-400 to-sky-500 px-4 py-2 text-base ${hintUsed ? "opacity-40" : ""}`}
-            aria-label="Pista: ver todas las cartas un momento. Cuesta 15 monedas"
+            aria-label={t.game.hintAria}
           >
-            👁 Pista · 15 🪙
+            {t.game.hint}
           </button>
           {timedGame && (
             <button
@@ -508,9 +507,9 @@ export default function GameBoard({ category, mode, players, soundMode }: Props)
               onClick={useFreeze}
               disabled={freezeUsed}
               className={`btn-3d bg-gradient-to-r from-indigo-400 to-blue-500 px-4 py-2 text-base ${freezeUsed ? "opacity-40" : ""}`}
-              aria-label="Congelar: 15 segundos extra. Cuesta 20 monedas"
+              aria-label={t.game.freezeAria}
             >
-              ❄️ +15s · 20 🪙
+              {t.game.freeze}
             </button>
           )}
         </div>
@@ -540,12 +539,12 @@ export default function GameBoard({ category, mode, players, soundMode }: Props)
             </div>
             <h2 className="mt-2 text-3xl font-black text-violet-600 dark:text-violet-300">
               {phase === "lost"
-                ? "¡Se acabó el tiempo!"
+                ? t.game.timeUp
                 : twoPlayers
                   ? winner === 0
-                    ? "¡EMPATE!"
-                    : `¡GANA EL JUGADOR ${winner}!`
-                  : "¡GANASTE!"}
+                    ? t.game.tie
+                    : t.game.playerWins(winner)
+                  : t.game.youWin}
             </h2>
 
             {twoPlayers ? (
@@ -557,10 +556,14 @@ export default function GameBoard({ category, mode, players, soundMode }: Props)
                       p === 1 ? "bg-rose-100 dark:bg-rose-900/40" : "bg-sky-100 dark:bg-sky-900/40"
                     } ${winner === p ? "ring-4 ring-yellow-300" : ""}`}
                   >
-                    <p className="text-3xl" aria-hidden>{p === 1 ? "🔴" : "🔵"}</p>
-                    <p className="font-black text-slate-700 dark:text-white">Jugador {p}</p>
+                    <p className="text-3xl" aria-hidden>
+                      {p === 1 ? "🔴" : "🔵"}
+                    </p>
+                    <p className="font-black text-slate-700 dark:text-white">{t.game.player(p)}</p>
                     <p className="text-xl font-black text-slate-600 dark:text-slate-200">{pPairs[p]} 🃏</p>
-                    <p className="text-sm font-bold text-slate-500 dark:text-slate-300">{pPoints[p]} puntos</p>
+                    <p className="text-sm font-bold text-slate-500 dark:text-slate-300">
+                      {pPoints[p]} {t.common.points.toLowerCase()}
+                    </p>
                   </div>
                 ))}
               </div>
@@ -570,31 +573,31 @@ export default function GameBoard({ category, mode, players, soundMode }: Props)
 
                 <div className="mt-4 grid grid-cols-2 gap-3 text-left">
                   <div className="rounded-2xl bg-amber-100 p-3 dark:bg-amber-900/40">
-                    <p className="text-sm font-bold text-amber-700 dark:text-amber-200">Puntos</p>
+                    <p className="text-sm font-bold text-amber-700 dark:text-amber-200">{t.common.points}</p>
                     <p className="text-2xl font-black text-amber-600 dark:text-amber-300">🏆 {finalScore}</p>
                   </div>
                   <div className="rounded-2xl bg-sky-100 p-3 dark:bg-sky-900/40">
-                    <p className="text-sm font-bold text-sky-700 dark:text-sky-200">Adivinanzas</p>
+                    <p className="text-sm font-bold text-sky-700 dark:text-sky-200">{t.common.riddles}</p>
                     <p className="text-2xl font-black text-sky-600 dark:text-sky-300">
                       🧠 {riddleStats.ok}/{riddleStats.total}
                     </p>
                   </div>
                   <div className="rounded-2xl bg-rose-100 p-3 dark:bg-rose-900/40">
-                    <p className="text-sm font-bold text-rose-700 dark:text-rose-200">Errores</p>
+                    <p className="text-sm font-bold text-rose-700 dark:text-rose-200">{t.common.errors}</p>
                     <p className="text-2xl font-black text-rose-600 dark:text-rose-300">❌ {errors}</p>
                   </div>
                   <div className="rounded-2xl bg-emerald-100 p-3 dark:bg-emerald-900/40">
-                    <p className="text-sm font-bold text-emerald-700 dark:text-emerald-200">Tiempo</p>
+                    <p className="text-sm font-bold text-emerald-700 dark:text-emerald-200">{t.common.time}</p>
                     <p className="text-2xl font-black text-emerald-600 dark:text-emerald-300">⏱ {elapsed}s</p>
                   </div>
                 </div>
 
                 {doneMissions.length > 0 && (
                   <div className="mt-4 rounded-2xl bg-gradient-to-r from-green-100 to-emerald-100 p-3 dark:from-green-900/40 dark:to-emerald-900/40">
-                    <p className="font-black text-emerald-700 dark:text-emerald-200">🎯 ¡Misión completada!</p>
+                    <p className="font-black text-emerald-700 dark:text-emerald-200">{t.game.missionDone}</p>
                     {doneMissions.map((m) => (
                       <p key={m.id} className="font-bold text-emerald-600 dark:text-emerald-300 animate-pop">
-                        {m.emoji} {m.description} · +{m.reward} 🪙
+                        {m.emoji} {missionText(t, m)} · +{m.reward} 🪙
                       </p>
                     ))}
                   </div>
@@ -602,12 +605,12 @@ export default function GameBoard({ category, mode, players, soundMode }: Props)
 
                 {newAchievements.length > 0 && (
                   <div className="mt-4 rounded-2xl bg-gradient-to-r from-yellow-100 to-amber-100 p-3 dark:from-yellow-900/40 dark:to-amber-900/40">
-                    <p className="font-black text-amber-700 dark:text-amber-200">🏅 ¡Nuevo logro!</p>
+                    <p className="font-black text-amber-700 dark:text-amber-200">{t.game.newAchievement}</p>
                     {newAchievements.map((id) => {
                       const a = ACHIEVEMENTS.find((x) => x.id === id);
                       return (
                         <p key={id} className="font-bold text-amber-600 dark:text-amber-300 animate-pop">
-                          {a?.emoji} {a?.name}
+                          {a?.emoji} {a ? tl(a.name) : id}
                         </p>
                       );
                     })}
@@ -625,14 +628,14 @@ export default function GameBoard({ category, mode, players, soundMode }: Props)
                 }}
                 className="btn-3d bg-gradient-to-r from-green-400 to-emerald-500 px-4 py-3 text-xl"
               >
-                🔄 Otra vez
+                🔄 {t.common.playAgain}
               </button>
               <Link
                 href="/"
                 onClick={() => sfx.click()}
                 className="btn-3d flex items-center justify-center bg-gradient-to-r from-violet-500 to-fuchsia-500 px-4 py-3 text-xl"
               >
-                🏠 Inicio
+                🏠 {t.common.home}
               </Link>
             </div>
           </motion.div>

@@ -7,6 +7,7 @@ import { motion } from "framer-motion";
 import Stars from "@/components/Stars";
 import { MODES, levelForXp } from "@/lib/data";
 import { sfx } from "@/lib/audio";
+import { useT } from "@/lib/i18n";
 import { useActiveStats } from "@/lib/store";
 import { useCategories } from "@/lib/useCategories";
 import type { Category } from "@/lib/types";
@@ -16,6 +17,7 @@ export default function PlayPage() {
   const router = useRouter();
   const stats = useActiveStats();
   const { categories } = useCategories();
+  const { t, tl } = useT();
   const level = levelForXp(stats.xp);
   const [selected, setSelected] = useState<Category | null>(null);
   const [twoPlayers, setTwoPlayers] = useState(false);
@@ -23,7 +25,9 @@ export default function PlayPage() {
 
   const chip = (active: boolean) =>
     `rounded-full px-4 py-2 text-base font-black shadow-md transition-all ${
-      active ? "bg-yellow-300 text-yellow-900 scale-105" : "bg-white/70 text-slate-500 dark:bg-slate-800 dark:text-slate-300"
+      active
+        ? "bg-yellow-300 text-yellow-900 scale-105"
+        : "bg-white/70 text-slate-500 dark:bg-slate-800 dark:text-slate-300"
     }`;
 
   return (
@@ -32,13 +36,13 @@ export default function PlayPage() {
         <Link
           href="/"
           className="btn-3d bg-gradient-to-r from-slate-400 to-slate-500 px-4 py-2 text-lg"
-          aria-label="Volver al inicio"
+          aria-label={t.common.backHome}
           onClick={() => sfx.click()}
         >
           ⬅
         </Link>
         <h1 className="text-3xl font-black text-white drop-shadow-md md:text-4xl">
-          {selected ? "Elige la dificultad" : "Elige una categoría"}
+          {selected ? t.play.chooseDifficulty : t.play.chooseCategory}
         </h1>
       </div>
 
@@ -47,6 +51,7 @@ export default function PlayPage() {
           {categories.map((cat, i) => {
             const locked = level < cat.unlockLevel;
             const catStars = stats.starsByCategory[cat.id] ?? 0;
+            const nombre = tl(cat.name);
             return (
               <motion.button
                 key={cat.id}
@@ -66,15 +71,17 @@ export default function PlayPage() {
                 className={`btn-3d flex flex-col items-center gap-1 bg-gradient-to-br px-4 py-6 ${cat.gradient} ${
                   locked ? "opacity-60 grayscale" : ""
                 }`}
-                aria-label={locked ? `${cat.name}, se desbloquea en el nivel ${cat.unlockLevel}` : `Jugar ${cat.name}`}
+                aria-label={
+                  locked ? t.play.lockedCategory(nombre, cat.unlockLevel) : t.play.playCategory(nombre)
+                }
               >
                 <span className="text-5xl md:text-6xl" aria-hidden>
                   {locked ? "🔒" : cat.emoji}
                 </span>
-                <span className="text-xl font-black md:text-2xl">{cat.name}</span>
+                <span className="text-xl font-black md:text-2xl">{nombre}</span>
                 {locked ? (
                   <span className="rounded-full bg-black/30 px-3 py-0.5 text-sm font-bold">
-                    Nivel {cat.unlockLevel}
+                    {t.play.unlockLevel(cat.unlockLevel)}
                   </span>
                 ) : (
                   <Stars count={catStars} size="text-base" animated={false} />
@@ -90,7 +97,10 @@ export default function PlayPage() {
             animate={{ scale: 1, opacity: 1 }}
             className="kids-panel flex items-center gap-3 self-center px-6 py-3 text-2xl font-black text-slate-700"
           >
-            <span className="text-4xl" aria-hidden>{selected.emoji}</span> {selected.name}
+            <span className="text-4xl" aria-hidden>
+              {selected.emoji}
+            </span>{" "}
+            {tl(selected.name)}
             <button
               type="button"
               onClick={() => {
@@ -99,7 +109,7 @@ export default function PlayPage() {
               }}
               className="ml-2 rounded-full bg-slate-200 px-3 py-1 text-sm font-bold text-slate-600 hover:bg-slate-300"
             >
-              Cambiar
+              {t.common.change}
             </button>
           </motion.div>
 
@@ -114,7 +124,7 @@ export default function PlayPage() {
               }}
               aria-pressed={twoPlayers}
             >
-              👥 2 jugadores {twoPlayers ? "✓" : ""}
+              {t.play.twoPlayers} {twoPlayers ? "✓" : ""}
             </button>
             <button
               type="button"
@@ -125,19 +135,11 @@ export default function PlayPage() {
               }}
               aria-pressed={soundMode}
             >
-              🔊 Modo sonido {soundMode ? "✓" : ""}
+              {t.play.soundMode} {soundMode ? "✓" : ""}
             </button>
           </div>
-          {twoPlayers && (
-            <p className="text-center text-sm font-bold text-white/90">
-              Modo fiesta: por turnos en el mismo dispositivo, sin cronómetro. ¡Gana quien encuentre más parejas!
-            </p>
-          )}
-          {soundMode && (
-            <p className="text-center text-sm font-bold text-white/90">
-              Las cartas 🔊 dicen su nombre en voz alta: une cada sonido con su dibujo.
-            </p>
-          )}
+          {twoPlayers && <p className="text-center text-sm font-bold text-white/90">{t.play.partyNote}</p>}
+          {soundMode && <p className="text-center text-sm font-bold text-white/90">{t.play.soundNote}</p>}
 
           {MODES.map((m, i) => (
             <motion.button
@@ -153,12 +155,15 @@ export default function PlayPage() {
                 router.push(`/play/game?cat=${selected.id}&mode=${m.id}${extra}`);
               }}
               className={`btn-3d flex items-center justify-between bg-gradient-to-r px-6 py-5 ${m.gradient}`}
-              aria-label={`Modo ${m.name}: ${m.description}`}
+              aria-label={t.play.modeAria(tl(m.name), tl(m.description))}
             >
               <span className="flex items-center gap-3 text-2xl font-black md:text-3xl">
-                <span className="text-4xl" aria-hidden>{m.emoji}</span> {m.name}
+                <span className="text-4xl" aria-hidden>
+                  {m.emoji}
+                </span>{" "}
+                {tl(m.name)}
               </span>
-              <span className="text-right text-sm font-bold opacity-90 md:text-base">{m.description}</span>
+              <span className="text-right text-sm font-bold opacity-90 md:text-base">{tl(m.description)}</span>
             </motion.button>
           ))}
         </div>

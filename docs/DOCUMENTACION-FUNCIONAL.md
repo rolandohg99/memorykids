@@ -6,6 +6,8 @@
 
 ---
 
+> **Idiomas**: toda la aplicación está disponible en **español e inglés** (menús, adivinanzas, logros, misiones, frases de la mascota, narración por voz y política de privacidad). Se cambia en Configuración → Idioma y afecta también al atributo `lang` del documento y al título de la pestaña.
+
 ## 1. ¿Qué es Memoria Kids?
 
 Memoria Kids es un juego web educativo para niños de **4 a 10 años** que desarrolla la memoria, la concentración y el vocabulario mediante un juego de encontrar parejas de cartas, combinado con adivinanzas, minijuegos y un sistema de recompensas (puntos, estrellas, monedas, logros y niveles).
@@ -35,6 +37,7 @@ Principios de diseño:
 | Perfiles | `/profiles` | Elegir jugador, crear nuevos, borrar |
 | Zona de padres | `/parents` | Protegida por puerta matemática: límites de tiempo y resumen por hijo |
 | Configuración | `/settings` | Sonido, música, modo oscuro, narración, contraste, inglés, restablecer |
+| Privacidad | `/privacidad` | Política de privacidad pública (requisito de Google Play) |
 | Panel admin | `/admin` | Solo administradores: contenido, métricas, ranking, usuarios |
 
 ---
@@ -220,14 +223,15 @@ Ganar **3 estrellas** en una categoría otorga su pegatina. La colección (0–1
 
 Varios niños pueden compartir el dispositivo. Cada perfil tiene nombre, un animalito identificador y **su propio progreso completo** (XP, monedas, compras, misiones, logros, estadísticas). Se cambia de jugador desde el chip superior del Inicio. No se puede borrar el último perfil.
 
-**Registro con nombre único.** Al crear un jugador (➕ Nuevo jugador), el nombre se reserva en el servidor:
+**Registro con apodo único.** Al crear un jugador (➕ Nuevo jugador), el apodo se reserva en el servidor:
 
-- Mientras el niño escribe, la app comprueba en vivo si el nombre está libre: **✅ ¡Ese nombre está libre!** o **❌ Ese nombre ya está en uso** (y el botón de crear se bloquea).
-- La comparación **ignora mayúsculas y acentos**: "Sofía", "sofia" y "SOFIA" son el mismo participante, así no hay duplicados disfrazados.
-- Reglas del nombre: 2 a 20 caracteres, solo letras (con ñ y acentos), números y espacios.
-- No hay contraseña: la identidad de un niño es su nombre, y es el adulto quien administra desde el panel.
+- La pantalla muestra un **aviso para adultos**: usad un apodo inventado ("DinoVeloz"), nunca el nombre y apellidos reales, porque otros jugadores lo ven en el ranking. Es un requisito de las políticas para apps infantiles y de protección de datos de menores.
+- Mientras se escribe, la app comprueba en vivo si está libre: **✅ ¡Ese apodo está libre!** o **❌ Ese apodo ya está en uso** (y el botón de crear se bloquea).
+- La comparación **ignora mayúsculas y acentos**: "Sofía", "sofia" y "SOFIA" serían el mismo participante, así no hay duplicados disfrazados.
+- Reglas del apodo: 2 a 20 caracteres, solo letras (con ñ y acentos), números y espacios.
+- No hay contraseña: la identidad de un niño es su apodo, y es el adulto quien administra desde el panel.
 
-**🔑 Ya me registré.** Si el niño ya tiene su nombre (por ejemplo, jugaba en otra tablet), escribe su nombre y recupera su cuenta en ese dispositivo.
+**🔑 Ya me registré.** Si el niño ya tiene su apodo (por ejemplo, jugaba en otra tablet), lo escribe y recupera su cuenta en ese dispositivo.
 
 **Indicadores del listado**: ☁️ = registrado en el servidor (sus partidas suman al ranking) · 📴 = perfil solo local (creado sin conexión). El juego funciona igual en ambos casos.
 
@@ -254,6 +258,7 @@ Protegida por una **puerta matemática** (una multiplicación simple, ej. "¿Cu�
 
 - **Límite de juego diario**: Sin límite / 15 / 30 / 60 min. Al alcanzarlo, el juego muestra "🌙 ¡Hora de descansar!" y no permite iniciar partidas hasta el día siguiente.
 - **Resumen por hijo**: nivel, partidas, victorias, precisión, adivinanzas, tiempo total y racha de días de cada perfil.
+- **🔒 Política de privacidad**: enlace a `/privacidad`, donde se explica qué datos se tratan y cómo pedir su borrado.
 
 ---
 
@@ -264,9 +269,10 @@ Protegida por una **puerta matemática** (una multiplicación simple, ej. "¿Cu�
 | 🔊 Sonidos | Efectos del juego (activado por defecto) |
 | 🎵 Música | Melodía suave de fondo |
 | 🌙 Modo oscuro | Paleta nocturna en toda la app |
-| 🗣 Narración por voz | Lee adivinanzas y resultados en voz alta (síntesis de voz en español) |
+| 🌐 Idioma | **Español o inglés**: cambia toda la app (menús, adivinanzas, logros, misiones, mascota y voz) al instante |
+| 🗣 Narración por voz | Lee adivinanzas y resultados en voz alta, en el idioma elegido |
 | 🔆 Alto contraste | Colores más intensos |
-| 🇬🇧 Aprender inglés | Al encontrar una pareja, muestra y pronuncia la palabra en español **y** en inglés ("¡Perro! 🇬🇧 Dog") |
+| 🌍 Modo bilingüe | Al encontrar una pareja, muestra y pronuncia la palabra en los **dos** idiomas ("¡Perro! 🇬🇧 Dog"), sea cual sea el idioma de la app |
 | 🗑 Restablecer | Borra todo el progreso **del perfil activo** (con confirmación) |
 
 Accesibilidad incorporada siempre: botones grandes aptos para dedos pequeños, texto grande, etiquetas para lectores de pantalla, foco visible al navegar con teclado, y respeto de la preferencia del sistema "reducir movimiento" (desactiva animaciones).
@@ -302,7 +308,7 @@ Los cambios de contenido quedan en la base de datos central y **no requieren toc
 
 | Rol | Cómo se obtiene | Qué puede hacer |
 | --- | --- | --- |
-| **Participante** | ➕ Nuevo jugador en el juego: nombre único, sin contraseña | Jugar, sumar al ranking, recuperar su cuenta en otro dispositivo con 🔑 Ya me registré |
+| **Participante** | ➕ Nuevo jugador en el juego: apodo único, sin contraseña | Jugar, sumar al ranking, recuperar su cuenta en otro dispositivo con 🔑 Ya me registré |
 | **Perfil local** | Se crea si no hay servidor disponible | Jugar con todo el progreso guardado en ese dispositivo (sin ranking) |
 | **Cuenta con correo** | `POST /api/auth/registro` (aún sin pantalla en el juego) | Igual que participante, con contraseña |
 | **ADMIN** | Creado por el seed o por otro admin | Todo lo anterior + panel administrativo |
@@ -322,7 +328,7 @@ El juego **no exige registro para jugar**: sin conexión, el progreso vive en el
 7. El límite parental se evalúa al **iniciar** una partida (no corta una partida en curso).
 8. Restablecer progreso afecta solo al perfil activo; borra también compras y pegatinas.
 9. El progreso antiguo (versión sin perfiles) migra automáticamente al primer perfil al abrir la app.
-10. Un nombre de participante no se puede repetir ni cambiando mayúsculas o acentos; el botón de crear queda bloqueado mientras el nombre esté ocupado.
+10. Un apodo de participante no se puede repetir ni cambiando mayúsculas o acentos; el botón de crear queda bloqueado mientras el apodo esté ocupado.
 11. Si no hay servidor al crear un jugador, el perfil se crea local (📴) sin bloquear al niño.
 12. Una partida que no se pudo enviar se reintenta al abrir la app o al recuperar la conexión; los rechazos definitivos (nombre borrado, datos inválidos) se descartan tras el intento.
 13. El progreso se sube unos segundos después de cada cambio, al ocultarse la app y al volver la conexión; si nada cambió, no se reenvía.

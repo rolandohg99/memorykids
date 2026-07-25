@@ -2,7 +2,7 @@
 
 Juego educativo de memoria para niños de **4 a 10 años**: encuentra parejas de cartas, responde adivinanzas, gana estrellas, monedas, pegatinas y logros — con una mascota guía (Lulo el búho 🦉), sonidos, confeti y animaciones.
 
-📚 **Documentación completa**: [Documentación Funcional](docs/DOCUMENTACION-FUNCIONAL.md) (pantallas, reglas de juego, gamificación — para producto/QA) · [Documentación Técnica](docs/DOCUMENTACION-TECNICA.md) (arquitectura, API, base de datos, operación — para desarrolladores).
+📚 **Documentación completa**: [Documentación Funcional](docs/DOCUMENTACION-FUNCIONAL.md) (pantallas, reglas de juego, gamificación — para producto/QA) · [Documentación Técnica](docs/DOCUMENTACION-TECNICA.md) (arquitectura, API, base de datos, operación — para desarrolladores) · [Publicar en Google Play](docs/PUBLICAR-EN-GOOGLE-PLAY.md) (checklist de tienda, TWA y requisitos legales para apps infantiles).
 
 ## 🚀 Ejecutar
 
@@ -55,10 +55,12 @@ Panel administrativo: `http://localhost:3000/admin` (inicia sesión con la cuent
 | **Mascota** | Guía equipable (búho, perrito, gatito, dino, robot, unicornio) que habla con globos de texto |
 | **Sonido** | Efectos sintetizados con Web Audio (voltear, acertar, fallar, ganar, perder) + música de fondo procedural — sin descargar archivos |
 | **Estadísticas** | Partidas, victorias, precisión, adivinanzas, racha, mejor puntuación, tiempo promedio, categoría favorita, gráficos de barras |
-| **Configuración** | Sonido, música, modo oscuro, narración por voz, alto contraste, restablecer progreso |
+| **Idiomas** | App completa en **español e inglés** (menús, adivinanzas, logros, misiones, mascota, voz y política de privacidad), con cambio instantáneo |
+| **Configuración** | Idioma, sonido, música, modo oscuro, narración por voz, alto contraste, modo bilingüe, restablecer progreso |
 | **Accesibilidad** | Botones grandes, `aria-labels`, roles ARIA, foco visible, `prefers-reduced-motion`, narración con síntesis de voz, táctil |
-| **PWA** | `manifest.json` + Service Worker (funciona sin conexión, instalable en Android/iOS/escritorio) |
-| **Participantes** | Registro con **nombre único** (sin contraseña): validación en vivo, ignora mayúsculas y acentos; 🔑 reingreso desde otro dispositivo |
+| **PWA** | `manifest.json` + Service Worker (funciona sin conexión, instalable en Android/iOS/escritorio), iconos PNG 192/512/maskable y assets listos para Google Play |
+| **Privacidad** | Página pública `/privacidad` (borrador a completar) enlazada desde la Zona de padres |
+| **Participantes** | Registro con **apodo único** (sin contraseña, con aviso para adultos de no usar el nombre real): validación en vivo, ignora mayúsculas y acentos; 🔑 reingreso desde otro dispositivo |
 | **Sincronización** | Progreso **completo** en la nube (XP, monedas, compras, misiones, logros, récords): se guarda solo tras cada cambio y se recupera en otro dispositivo con 🔑. Sin conexión todo queda en cola y se reintenta. El contenido del panel admin llega al juego con respaldo local |
 | **Ranking** | Top 10 de jugadores visible en Progreso, con tu fila resaltada |
 | **Persistencia** | Progreso guardado automáticamente en `localStorage` (Zustand persist) |

@@ -138,18 +138,16 @@ export function say(text: string, lang = "es-ES") {
   }
 }
 
-/** Narración por voz (accesibilidad) usando la API de síntesis de voz. */
-export function speak(text: string) {
+/**
+ * Narración por voz (accesibilidad): solo habla si el ajuste está activo.
+ * El idioma lo decide quien llama, según el idioma de la app.
+ */
+export function speak(text: string, lang = "es-ES") {
   try {
     const raw = localStorage.getItem("memoria-kids");
     const on = raw ? JSON.parse(raw)?.state?.settings?.narration === true : false;
-    if (!on || typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = "es-ES";
-    utter.rate = 0.95;
-    utter.pitch = 1.15;
-    window.speechSynthesis.speak(utter);
+    if (!on) return;
+    say(text, lang);
   } catch {
     /* narración no disponible */
   }

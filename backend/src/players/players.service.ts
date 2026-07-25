@@ -40,10 +40,10 @@ export class PlayersService {
 
   async disponible(nombre: string) {
     const clave = PlayersService.normalizar(nombre ?? "");
-    if (clave.length < 2) return { disponible: false, motivo: "El nombre es muy corto" };
+    if (clave.length < 2) return { disponible: false, motivo: "El apodo es muy corto" };
     const existe = await this.prisma.usuario.findUnique({ where: { nombreClave: clave } });
     return existe
-      ? { disponible: false, motivo: "Ese nombre ya está en uso" }
+      ? { disponible: false, motivo: "Ese apodo ya está en uso" }
       : { disponible: true };
   }
 
@@ -52,7 +52,7 @@ export class PlayersService {
     const nombreClave = PlayersService.normalizar(nombre);
     const existe = await this.prisma.usuario.findUnique({ where: { nombreClave } });
     if (existe) {
-      throw new ConflictException("Ese nombre ya está en uso, elige otro");
+      throw new ConflictException("Ese apodo ya está en uso, elige otro");
     }
     const usuario = await this.prisma.usuario.create({
       data: {

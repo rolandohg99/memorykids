@@ -1,6 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
+import { useT } from "@/lib/i18n";
 
 interface Props {
   count: number; // 0 a 3
@@ -10,8 +11,10 @@ interface Props {
 
 /** Fila de 3 estrellas con animación de aparición. */
 export default function Stars({ count, size = "text-5xl", animated = true }: Props) {
+  const { t } = useT();
+
   return (
-    <div className={`flex justify-center gap-2 ${size}`} role="img" aria-label={`${count} de 3 estrellas`}>
+    <div className={`flex justify-center gap-2 ${size}`} role="img" aria-label={t.play.starsAria(count)}>
       {[0, 1, 2].map((i) => (
         <motion.span
           key={i}

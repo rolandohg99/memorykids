@@ -1,0 +1,11 @@
+Arte de marca de Memoria Kids
+
+icono.svg / icono-maskable.svg / grafico-destacado.svg son las FUENTES.
+Los PNG se regeneran con: npm run iconos
+
+capturas/play-*.png son las 7 capturas de la ficha (1080x1920), generadas
+del juego real con: npm run capturas
+capturas/bruta-*.png son las mismas capturas sin marco ni titular.
+
+Play acepta de 2 a 8 capturas de teléfono, en 16:9 o 9:16,
+entre 320 y 3840 px de lado.

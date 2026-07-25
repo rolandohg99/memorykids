@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { sfx, speak } from "@/lib/audio";
 import { smallBurst } from "@/lib/confetti";
+import { useT } from "@/lib/i18n";
 import type { Riddle } from "@/lib/types";
 
 interface Props {
@@ -14,11 +15,14 @@ interface Props {
 /** Modal de adivinanza que aparece al encontrar una pareja. */
 export default function RiddleModal({ riddle, onClose }: Props) {
   const [chosen, setChosen] = useState<number | null>(null);
+  const { t, tl, voiceLang } = useT();
   const answered = chosen !== null;
   const correct = chosen === riddle.correct;
 
   useEffect(() => {
-    speak(`Adivinanza: ${riddle.question}`);
+    speak(t.riddle.speechIntro(tl(riddle.question)), voiceLang);
+    // Solo al abrir la adivinanza: no debe repetirse al cambiar de idioma
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [riddle]);
 
   const choose = (i: number) => {
@@ -27,10 +31,13 @@ export default function RiddleModal({ riddle, onClose }: Props) {
     if (i === riddle.correct) {
       sfx.riddleOk();
       smallBurst();
-      speak("¡Respuesta correcta! Más cien puntos.");
+      speak(t.riddle.speechCorrect, voiceLang);
     } else {
       sfx.wrong();
-      speak(`La respuesta correcta era ${riddle.options[riddle.correct].text}. ${riddle.explanation}`);
+      speak(
+        t.riddle.speechWrong(tl(riddle.options[riddle.correct].text), tl(riddle.explanation)),
+        voiceLang
+      );
     }
   };
 
@@ -42,7 +49,7 @@ export default function RiddleModal({ riddle, onClose }: Props) {
         animate={{ opacity: 1 }}
         role="dialog"
         aria-modal="true"
-        aria-label="Adivinanza"
+        aria-label={t.riddle.dialogAria}
       >
         <motion.div
           className="kids-panel w-full max-w-md p-6 text-center"
@@ -53,9 +60,9 @@ export default function RiddleModal({ riddle, onClose }: Props) {
           <div className="mb-2 text-5xl animate-wiggle" aria-hidden>
             🤔
           </div>
-          <h2 className="mb-1 text-xl font-black text-violet-600 dark:text-violet-300">¡Adivinanza!</h2>
+          <h2 className="mb-1 text-xl font-black text-violet-600 dark:text-violet-300">{t.riddle.title}</h2>
           <p className="mb-5 text-lg font-semibold leading-snug text-slate-700 dark:text-slate-200">
-            {riddle.question}
+            {tl(riddle.question)}
           </p>
 
           <div className="grid gap-3">
@@ -75,8 +82,10 @@ export default function RiddleModal({ riddle, onClose }: Props) {
                   className={`btn-3d min-h-[56px] px-4 py-3 text-lg md:text-xl ${style}`}
                   disabled={answered}
                 >
-                  <span className="mr-2 text-2xl" aria-hidden>{opt.emoji}</span>
-                  {opt.text}
+                  <span className="mr-2 text-2xl" aria-hidden>
+                    {opt.emoji}
+                  </span>
+                  {tl(opt.text)}
                 </motion.button>
               );
             })}
@@ -84,21 +93,18 @@ export default function RiddleModal({ riddle, onClose }: Props) {
 
           <AnimatePresence>
             {answered && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                className="mt-4"
-              >
+              <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} className="mt-4">
                 {correct ? (
-                  <p className="text-xl font-black text-green-600 dark:text-green-400">
-                    🎉 ¡Correcto! +100 puntos
-                  </p>
+                  <p className="text-xl font-black text-green-600 dark:text-green-400">{t.riddle.correct}</p>
                 ) : (
                   <div className="rounded-2xl bg-amber-100 p-3 text-slate-700 dark:bg-amber-900/40 dark:text-amber-100">
                     <p className="font-black">
-                      La respuesta era: {riddle.options[riddle.correct].emoji} {riddle.options[riddle.correct].text}
+                      {t.riddle.answerWas(
+                        riddle.options[riddle.correct].emoji,
+                        tl(riddle.options[riddle.correct].text)
+                      )}
                     </p>
-                    <p className="mt-1 text-sm font-semibold">{riddle.explanation}</p>
+                    <p className="mt-1 text-sm font-semibold">{tl(riddle.explanation)}</p>
                   </div>
                 )}
                 <button
@@ -109,7 +115,7 @@ export default function RiddleModal({ riddle, onClose }: Props) {
                   }}
                   className="btn-3d mt-4 w-full bg-gradient-to-r from-violet-500 to-fuchsia-500 px-6 py-3 text-xl"
                 >
-                  Continuar ▶
+                  {t.riddle.continueBtn}
                 </button>
               </motion.div>
             )}

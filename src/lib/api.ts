@@ -8,7 +8,7 @@
  * no se puedan enviar quedan en una cola y se reintentan más tarde.
  */
 import { CATEGORIES } from "./data";
-import type { Category, GameResult, Mode } from "./types";
+import type { Category, GameResult, Localized, Mode } from "./types";
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api";
 
@@ -206,15 +206,34 @@ interface CategoriaRemota {
   }[];
 }
 
-/** Traducciones al inglés del contenido local, para no perderlas al usar la API. */
-const INGLES = new Map(
+/**
+ * Traducciones del contenido local, para no perderlas al usar la API.
+ * La base de datos guarda el contenido solo en español (ver §9 de la
+ * documentación técnica), así que el inglés se recupera de aquí cuando el
+ * texto coincide; si no, se muestra el español en los dos idiomas.
+ */
+const INGLES_CARTAS = new Map(
   CATEGORIES.flatMap((cat) => cat.cards.map((c) => [c.label.toLowerCase(), c.en] as const))
 );
+const CATEGORIAS_LOCALES = new Map(CATEGORIES.map((cat) => [cat.id, cat] as const));
+const ADIVINANZAS_LOCALES = new Map(
+  CATEGORIES.flatMap((cat) => cat.riddles.map((rd) => [rd.question.es, rd] as const))
+);
+const OPCIONES_LOCALES = new Map(
+  CATEGORIES.flatMap((cat) =>
+    cat.riddles.flatMap((rd) => rd.options.map((o) => [o.text.es.toLowerCase(), o.text.en] as const))
+  )
+);
+
+/** Mismo texto en los dos idiomas: para contenido creado desde el panel. */
+const mismo = (texto: string): Localized => ({ es: texto, en: texto });
 
 function aCategoria(r: CategoriaRemota): Category {
+  const local = CATEGORIAS_LOCALES.get(r.slug);
+
   return {
     id: r.slug,
-    name: r.nombre,
+    name: local?.name ?? mismo(r.nombre),
     emoji: r.emoji,
     unlockLevel: r.nivelRequisito,
     gradient: r.gradiente,
@@ -222,14 +241,20 @@ function aCategoria(r: CategoriaRemota): Category {
       id: c.id,
       face: c.cara,
       label: c.etiqueta,
-      en: INGLES.get(c.etiqueta.toLowerCase()) ?? c.etiqueta,
+      en: INGLES_CARTAS.get(c.etiqueta.toLowerCase()) ?? c.etiqueta,
     })),
-    riddles: r.adivinanzas.map((a) => ({
-      question: a.pregunta,
-      explanation: a.explicacion,
-      options: a.respuestas.map((res) => ({ emoji: res.emoji, text: res.texto })),
-      correct: Math.max(0, a.respuestas.findIndex((res) => res.esCorrecta)),
-    })),
+    riddles: r.adivinanzas.map((a) => {
+      const localRiddle = ADIVINANZAS_LOCALES.get(a.pregunta);
+      return {
+        question: localRiddle?.question ?? mismo(a.pregunta),
+        explanation: localRiddle?.explanation ?? mismo(a.explicacion),
+        options: a.respuestas.map((res) => ({
+          emoji: res.emoji,
+          text: { es: res.texto, en: OPCIONES_LOCALES.get(res.texto.toLowerCase()) ?? res.texto },
+        })),
+        correct: Math.max(0, a.respuestas.findIndex((res) => res.esCorrecta)),
+      };
+    }),
   };
 }
 
