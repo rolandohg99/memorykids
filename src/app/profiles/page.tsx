@@ -27,6 +27,10 @@ export default function ProfilesPage() {
 
   const [modo, setModo] = useState<"lista" | "crear" | "entrar">("lista");
   const [name, setName] = useState("");
+  const [codigo, setCodigo] = useState("");
+  /** Código recién generado: se enseña una vez para que el adulto lo apunte. */
+  const [codigoNuevo, setCodigoNuevo] = useState<string | null>(null);
+  const [codigoVisible, setCodigoVisible] = useState<string | null>(null);
   const [emoji, setEmoji] = useState(PROFILE_EMOJIS[1]);
   const [estado, setEstado] = useState<Estado>("idle");
   const [error, setError] = useState("");
@@ -66,9 +70,13 @@ export default function ProfilesPage() {
 
   const limpiarFormulario = () => {
     setName("");
+    setCodigo("");
     setEstado("idle");
     setError("");
   };
+
+  /** Formatea el código en dos bloques de 4 para leerlo y dictarlo mejor. */
+  const formatearCodigo = (c: string) => `${c.slice(0, 4)}-${c.slice(4)}`;
 
   const crear = async () => {
     const limpio = name.trim();
@@ -81,9 +89,20 @@ export default function ProfilesPage() {
     try {
       const sesion = await registrarJugador(limpio, emoji);
       sfx.win();
-      addProfile(sesion.jugador.nombre, emoji, { id: sesion.jugador.id, token: sesion.token });
+      addProfile(sesion.jugador.nombre, emoji, {
+        id: sesion.jugador.id,
+        token: sesion.token,
+        codigo: sesion.codigo,
+      });
       reiniciarSincronizacion();
-      router.push("/");
+      // Antes de entrar al juego, el adulto tiene que apuntar el código
+      if (sesion.codigo) {
+        setCodigoNuevo(sesion.codigo);
+        setModo("lista");
+        limpiarFormulario();
+      } else {
+        router.push("/");
+      }
     } catch (e) {
       if (e instanceof ApiError) {
         // El servidor respondió: el apodo está repetido o no es válido
@@ -103,18 +122,24 @@ export default function ProfilesPage() {
 
   const entrar = async () => {
     const limpio = name.trim();
+    const codigoLimpio = codigo.trim().toUpperCase().replace(/[\s-]/g, "");
     if (limpio.length < 2) {
       setEstado("corto");
+      return;
+    }
+    if (codigoLimpio.length < 8) {
+      setError(t.profiles.codeMissing);
       return;
     }
     setEnviando(true);
     setError("");
     try {
-      const sesion = await entrarJugador(limpio);
+      const sesion = await entrarJugador(limpio, codigoLimpio);
       sfx.win();
       addProfile(sesion.jugador.nombre, sesion.jugador.avatar || emoji, {
         id: sesion.jugador.id,
         token: sesion.token,
+        codigo: codigoLimpio,
       });
       // Recupera su progreso antes de entrar, para que lo vea ya en el inicio
       await sincronizarPerfil();
@@ -153,6 +178,34 @@ export default function ProfilesPage() {
         <h1 className="text-3xl font-black text-white drop-shadow-md md:text-4xl">{t.profiles.title}</h1>
       </div>
 
+      {/* Código recién generado: se muestra una única vez */}
+      {codigoNuevo && (
+        <motion.div
+          initial={{ opacity: 0, scale: 0.9 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="kids-panel mb-4 border-4 border-amber-300 p-5 text-center"
+          role="alertdialog"
+          aria-label={t.profiles.codeSavedTitle}
+        >
+          <p className="text-xl font-black text-slate-700 dark:text-white">{t.profiles.codeSavedTitle}</p>
+          <p className="my-3 select-all rounded-2xl bg-slate-100 py-3 text-3xl font-black tracking-widest text-violet-600 dark:bg-slate-800 dark:text-violet-300">
+            {formatearCodigo(codigoNuevo)}
+          </p>
+          <p className="text-sm font-bold text-slate-500 dark:text-slate-300">{t.profiles.codeSavedNote}</p>
+          <button
+            type="button"
+            onClick={() => {
+              sfx.click();
+              setCodigoNuevo(null);
+              router.push("/");
+            }}
+            className="btn-3d mt-4 w-full bg-gradient-to-r from-green-400 to-emerald-500 px-6 py-3 text-lg"
+          >
+            {t.profiles.codeUnderstood}
+          </button>
+        </motion.div>
+      )}
+
       <div className="flex flex-col gap-3">
         {profiles.map((p, i) => (
           <motion.div
@@ -190,6 +243,30 @@ export default function ProfilesPage() {
                 <span className="block text-sm font-bold text-slate-500 dark:text-slate-300">
                   {t.profiles.stats(levelForXp(p.stats.xp), p.stats.coins, p.stats.wins)}
                 </span>
+                {p.codigo && (
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      sfx.click();
+                      setCodigoVisible(codigoVisible === p.id ? null : p.id);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setCodigoVisible(codigoVisible === p.id ? null : p.id);
+                      }
+                    }}
+                    className="mt-1 inline-block cursor-pointer rounded-full bg-slate-100 px-3 py-0.5 text-xs font-bold text-slate-500 hover:bg-slate-200 dark:bg-slate-700 dark:text-slate-300"
+                    aria-label={t.profiles.codeOfProfile(p.name)}
+                  >
+                    {codigoVisible === p.id
+                      ? `🔑 ${formatearCodigo(p.codigo)} · ${t.profiles.hideCode}`
+                      : `🔑 ${t.profiles.showCode}`}
+                  </span>
+                )}
               </span>
               {p.id === activeProfileId && (
                 <span className="ml-auto rounded-full bg-green-100 px-3 py-1 text-sm font-black text-green-600 dark:bg-green-900/50 dark:text-green-300">
@@ -269,7 +346,7 @@ export default function ProfilesPage() {
               {modo === "crear" ? t.profiles.newPlayer : t.profiles.enterTitle}
             </h2>
             <p className="mb-3 text-sm font-bold text-slate-500 dark:text-slate-300">
-              {modo === "crear" ? t.profiles.createNote : t.profiles.enterNote}
+              {modo === "crear" ? t.profiles.createNote : t.profiles.codeEnterNote}
             </p>
 
             {modo === "crear" && (
@@ -305,6 +382,29 @@ export default function ProfilesPage() {
             <p id="pista-nombre" className={`mt-1 min-h-[1.5rem] text-sm font-bold ${info?.clase ?? ""}`} aria-live="polite">
               {info?.texto ?? ""}
             </p>
+
+            {modo === "entrar" && (
+              <>
+                <label className="mt-2 block text-lg font-black text-slate-700 dark:text-white" htmlFor="profile-code">
+                  {t.profiles.codeLabel}
+                </label>
+                <input
+                  id="profile-code"
+                  type="text"
+                  value={codigo}
+                  maxLength={12}
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  onChange={(e) => {
+                    setCodigo(e.target.value.toUpperCase());
+                    setError("");
+                  }}
+                  placeholder={t.profiles.codePlaceholder}
+                  className="mt-2 w-full rounded-2xl border-4 border-violet-200 bg-white px-4 py-3 text-center text-2xl font-black tracking-widest text-slate-700 outline-none focus:border-violet-400 dark:bg-slate-800 dark:text-white"
+                />
+              </>
+            )}
 
             {modo === "crear" && (
               <>

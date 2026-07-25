@@ -24,4 +24,10 @@ export class EntrarJugadorDto {
   @MinLength(2)
   @MaxLength(20)
   nombre!: string;
+
+  /** Código de reingreso entregado al registrarse (8 caracteres, admite guion). */
+  @IsString()
+  @MinLength(8, { message: "El código tiene 8 caracteres" })
+  @MaxLength(12)
+  codigo!: string;
 }

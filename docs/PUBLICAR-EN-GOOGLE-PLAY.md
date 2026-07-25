@@ -36,9 +36,9 @@ La TWA no empaqueta el juego: **muestra tu web real**, así que necesita HTTPS p
 
 - [ ] Desplegar la API y anotar su URL (`https://api.tudominio.com`)
 - [ ] Ejecutar `npx prisma migrate deploy` y `npx prisma db seed` contra la base de datos de producción
-- [ ] Configurar variables: `DATABASE_URL`, `JWT_SECRET` (largo y aleatorio), `API_PORT`
-- [ ] **Restringir CORS** en `backend/src/main.ts`: `app.enableCors({ origin: "https://tudominio.com" })`
-- [ ] **Cambiar la contraseña del admin** (`admin@memoria.kids` / `admin123` es solo para desarrollo)
+- [ ] Configurar variables: `DATABASE_URL`, `JWT_SECRET` (obligatorio, ≥32 caracteres: sin él la API no arranca), `API_PORT`, `FRONTEND_ORIGIN`
+- [ ] **Restringir CORS**: basta con poner tu dominio en `FRONTEND_ORIGIN` (el código ya lo aplica)
+- [ ] **Anotar la contraseña del admin** que imprime el seed (o fijar `SEED_ADMIN_PASSWORD`) y cambiarla desde `/admin` → 🔐 Cuenta
 - [ ] Desplegar el juego con `NEXT_PUBLIC_API_URL=https://api.tudominio.com/api`
 - [ ] Comprobar en el móvil: se instala desde el navegador y funciona en modo avión
 
@@ -197,6 +197,6 @@ el nombre real, la edad ni ningún dato de contacto del niño.
 
 1. **Nivel de API objetivo**: Play exige apuntar a una versión reciente de Android; comprueba el requisito vigente en el momento de publicar y regenera con Bubblewrap si hiciera falta.
 2. **Apodos ofensivos**: cualquiera puede registrar un apodo visible en el ranking. Si crece el uso, conviene añadir una lista de palabras bloqueadas y poder renombrar desde el panel admin.
-3. **Suplantación**: sin contraseña, quien conozca un apodo puede entrar con él. Aceptable en familia; para uso público, añade un PIN por jugador.
+3. **Pérdida del código de reingreso**: no hay recuperación (no se pide correo). El progreso sigue en el dispositivo original, pero no se puede migrar a otro.
 4. **El progreso lo declara el cliente**: un usuario técnico podría inflar su XP. Irrelevante sin premios; si el ranking importa, valida en servidor.
 5. **Coste del servidor**: la web sola es gratis en Vercel; la API y la base de datos tienen coste si superan la capa gratuita. Alternativa: publicar solo la parte offline (sin registro ni ranking) y el juego funciona igual.

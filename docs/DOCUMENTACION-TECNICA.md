@@ -213,11 +213,11 @@ Cliente puro contra la API (`NEXT_PUBLIC_API_URL`, default `http://localhost:400
 
 ### 4.1 Bootstrap y transversales
 
-`main.ts`: `dotenv/config` (primera importación), CORS abierto (restringir origen en producción), prefijo global **`/api`**, `ValidationPipe({ whitelist: true, transform: true })` — los DTOs con `class-validator` rechazan campos extra y castean tipos. Puerto: **`API_PORT`** (no `PORT`: esa variable puede venir heredada del entorno del frontend y provocar `EADDRINUSE`).
+`main.ts`: `dotenv/config` (primera importación), **CORS restringido** a los orígenes de `FRONTEND_ORIGIN` (por defecto `http://localhost:3000`; admite lista separada por comas), prefijo global **`/api`**, `ValidationPipe({ whitelist: true, transform: true })` — los DTOs con `class-validator` rechazan campos extra y castean tipos. Puerto: **`API_PORT`** (no `PORT`: esa variable puede venir heredada del entorno del frontend y provocar `EADDRINUSE`).
 
 ### 4.2 Autenticación y autorización
 
-- `JwtModule.register({ global: true, secret: JWT_SECRET, expiresIn: '7d' })`.
+- `JwtModule.register({ global: true, secret: JWT_SECRET, expiresIn: '7d' })`. **`JWT_SECRET` es obligatorio y de ≥32 caracteres**: `exigirSecretoJwt()` lanza en la definición del módulo, así que sin él la API no arranca. No hay valor por defecto a propósito — uno conocido permitiría fabricarse un token de administrador.
 - Payload: `{ sub: usuarioId, rol, nombre }`.
 - **`JwtAuthGuard`**: extrae `Authorization: Bearer`, `verifyAsync`, adjunta `req.user`; 401 si falta/expira.
 - **`AdminGuard`** (se usa *después* del anterior): 403 si `rol !== 'ADMIN'`.
@@ -231,10 +231,10 @@ Cliente puro contra la API (`NEXT_PUBLIC_API_URL`, default `http://localhost:400
 | `POST /api/auth/login` | — | → `{token, usuario}` (401 credenciales) |
 | `POST /api/auth/invitado` | — | `{nombre?, avatar?}` → cuenta invitado + token |
 | `GET /api/auth/perfil` | JWT | Perfil + estadística + logros |
-| `GET /api/jugadores/disponible?nombre=` | — | `{disponible, motivo?}` — validación en vivo del nombre |
-| `POST /api/jugadores` | — | Registra participante por nombre único → `{token, jugador}` (409 si existe, 400 si el nombre no cumple) |
-| `POST /api/jugadores/entrar` | — | Reingreso por nombre → `{token, jugador}` (404 si no existe) |
-| `GET /api/jugadores` | — | Lista de participantes con sus estadísticas |
+| `GET /api/jugadores/disponible?nombre=` | — | `{disponible, motivo?}` — validación en vivo del apodo |
+| `POST /api/jugadores` | — | Registra participante → `{token, jugador, codigo}`; el código solo viaja aquí (409 si el apodo existe, 400 si no cumple) |
+| `POST /api/jugadores/entrar` | — | Reingreso con apodo **+ código** → `{token, jugador}` (401 con el mismo mensaje para apodo o código erróneos) |
+| `POST /api/auth/cambiar-password` | JWT | Rota la contraseña de una cuenta con correo (exige la actual, mínimo 10 caracteres) |
 | `GET /api/categorias` | — | Categorías activas con cartas y adivinanzas (respuestas ordenadas) |
 | `POST /api/categorias` · `PATCH/DELETE /api/categorias/:id` | ADMIN | CRUD categoría |
 | `POST /api/categorias/:id/cartas` · `PATCH/DELETE /api/cartas/:id` | ADMIN | CRUD carta (`etiqueta`, `cara`, `imagenUrl?`, `audioUrl?`) |
@@ -247,9 +247,16 @@ Cliente puro contra la API (`NEXT_PUBLIC_API_URL`, default `http://localhost:400
 | `GET /api/admin/resumen` | ADMIN | Totales + partidas por categoría + últimos 7 días |
 | `GET /api/admin/usuarios` · `DELETE /api/admin/usuarios/:id` | ADMIN | Gestión de usuarios (un admin no puede autoborrarse) |
 
-### 4.4 Participantes con apodo único (`PlayersService`)
+### 4.4 Participantes: apodo público + código de reingreso (`PlayersService`)
 
-Identidad pensada para niños: **sin contraseña**, solo un apodo que nadie más puede usar. La interfaz pide explícitamente un apodo inventado (no el nombre real) por las políticas de apps infantiles; el modelo de datos lo llama `nombre` por compatibilidad.
+Identidad pensada para niños: **sin contraseña que memorizar**, un apodo que nadie más puede usar y un **código de reingreso** de 8 caracteres entregado una única vez al registrarse. La interfaz pide explícitamente un apodo inventado (no el nombre real) por las políticas de apps infantiles; el modelo de datos lo llama `nombre` por compatibilidad.
+
+**Por qué el apodo no puede ser la credencial**: es público (aparece en el ranking), así que si bastara para entrar, cualquiera podría suplantar a cualquier niño y leer o borrar su progreso. El código lo impide:
+
+- Se genera con `crypto.randomInt` sobre un alfabeto sin caracteres confundibles (sin I, L, O, 0, 1) y se guarda **solo su hash bcrypt** (`Usuario.codigoHash`).
+- Viaja en claro una sola vez, en la respuesta del registro. La app lo muestra en un aviso que el adulto debe confirmar y lo guarda en el perfil local para poder consultarlo después (botón «Ver código»).
+- `entrar` acepta el código con guiones, espacios o minúsculas (`normalizarCodigo`), y filtra por `rol: "NINO"` y `codigoHash != null`: las cuentas con correo entran por `/auth/login`, nunca por aquí.
+- Devuelve **el mismo error** para apodo inexistente y código incorrecto, para no confirmar qué apodos están registrados.
 
 - `Usuario.nombreClave` (columna `TEXT UNIQUE`, nullable) guarda el nombre **normalizado**: `trim` → espacios colapsados → minúsculas → `normalize("NFD")` sin marcas diacríticas. Así "Sofía", "sofia" y "SOFIA" colisionan; el `nombre` original se conserva para mostrarlo tal cual lo escribió el niño.
 - Es nullable a propósito: las cuentas con correo y el admin no participan de este espacio de nombres (el índice único de Postgres ignora los `NULL`).
@@ -293,7 +300,7 @@ Convención: nombres de modelo y campo **en español**, ids `cuid()`, borrado en
 
 ### 5.2 Seed (`backend/prisma/seed.ts`)
 
-Importa directamente `CATEGORIES`, `ACHIEVEMENTS`, `SHOP_*` y `XP_PER_LEVEL` **desde `src/lib/data.ts` del frontend** (fuente única de contenido; el archivo es TS puro sin dependencias de React). Corre con `ts-node -P prisma/tsconfig.seed.json`. Idempotente: upserts por slug/email; las categorías existentes se omiten (no pisa ediciones del panel). Crea: admin (`admin@memoria.kids`/`admin123`), 10 categorías (120 cartas, 80 adivinanzas), 12 logros, 20 niveles, 16 recompensas.
+Importa directamente `CATEGORIES`, `ACHIEVEMENTS`, `SHOP_*` y `XP_PER_LEVEL` **desde `src/lib/data.ts` del frontend** (fuente única de contenido; el archivo es TS puro sin dependencias de React). Corre con `ts-node -P prisma/tsconfig.seed.json`. Idempotente: upserts por slug; las categorías existentes se omiten (no pisa ediciones del panel) y **nunca toca la contraseña de un admin ya creado**. Crea: admin (correo de `SEED_ADMIN_EMAIL`, contraseña de `SEED_ADMIN_PASSWORD` o aleatoria impresa una sola vez), 10 categorías (120 cartas, 80 adivinanzas), 12 logros, 20 niveles, 16 recompensas.
 
 ### 5.3 Docker
 
@@ -306,8 +313,10 @@ Importa directamente `CATEGORIES`, `ACHIEVEMENTS`, `SHOP_*` y `XP_PER_LEVEL` **d
 | Variable | Dónde | Default | Uso |
 | --- | --- | --- | --- |
 | `DATABASE_URL` | `backend/.env` | `postgresql://memoria:memoria123@localhost:5432/memoria_kids?schema=public` | Prisma |
-| `JWT_SECRET` | `backend/.env` | (dev) | Firma de tokens — **cambiar en producción** |
+| `JWT_SECRET` | `backend/.env` | **sin valor por defecto** | Firma de tokens. Obligatorio, ≥32 caracteres: la API no arranca sin él |
 | `API_PORT` | `backend/.env` | 4000 | Puerto de la API |
+| `FRONTEND_ORIGIN` | `backend/.env` | `http://localhost:3000` | Orígenes permitidos por CORS (lista separada por comas) |
+| `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` | `backend/.env` | correo por defecto / contraseña aleatoria | Admin del seed. Sin contraseña definida se genera una al azar y se imprime **una sola vez** |
 | `NEXT_PUBLIC_API_URL` | frontend (build) | `http://localhost:4000/api` | Base de la API para el panel admin |
 
 `backend/.env` está en `.gitignore`; versionar solo `.env.example`.
@@ -363,14 +372,15 @@ Ambos builds de producción compilan sin errores ni warnings de tipos.
 4. Google Login pendiente (el esquema ya tiene `googleId`).
 5. CORS abierto y contraseña admin por defecto: endurecer antes de exponer a internet.
 6. Emojis como arte: dependen de la fuente del SO (Windows/Android/iOS los renderizan distinto).
-7. **Sin contraseña, un nombre es suplantable**: cualquiera que sepa el nombre puede entrar con 🔑 Ya me registré. Es aceptable en un aula o una casa; para uso público hace falta un PIN o vincular correo del adulto.
+7. **El código de reingreso se guarda en el dispositivo** junto al perfil (para poder mostrarlo al adulto). Quien tenga acceso al navegador puede leerlo; es el mismo nivel de exposición que el token de sesión.
 8. El token del participante vive en `localStorage` (7 días) y no se renueva solo: al expirar, las partidas se encolan y se descartan como permanentes (401). Pendiente: refresco de token o reingreso automático.
+9. **Sin recuperación de código**: si se pierde, no hay forma de recuperar la cuenta desde otro dispositivo (por diseño, no se pide correo). Pendiente si crece el uso: correo opcional del adulto para restablecerlo.
 
 ---
 
 ## 9. Hoja de ruta técnica (siguiente fase)
 
-1. **Endurecer la identidad**: PIN opcional por participante o vinculación con correo del adulto, y refresco de token (§8.9).
+1. **Recuperación del código de reingreso** (correo opcional del adulto) y refresco de token (§8.8-8.9).
 2. **Validar el progreso en servidor** (§8.3) si el ranking llega a tener consecuencias: recalcular XP desde el histórico de partidas en vez de confiar en el cliente.
 3. Histórico de minijuegos (`Partida` no encaja: no tienen categoría ni dificultad) → tabla propia o campo `tipo`, para completar el gráfico del panel.
 4. Uploads (multer + almacenamiento S3-compatible) para el panel; guardar la traducción al inglés en `Carta` para no depender del contenido local.

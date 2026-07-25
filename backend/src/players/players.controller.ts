@@ -6,15 +6,10 @@ import { PlayersService } from "./players.service";
 export class PlayersController {
   constructor(private readonly players: PlayersService) {}
 
-  /** Comprueba si un nombre está libre mientras el niño lo escribe. */
+  /** Comprueba si un apodo está libre mientras el niño lo escribe. */
   @Get("disponible")
   disponible(@Query("nombre") nombre: string) {
     return this.players.disponible(nombre ?? "");
-  }
-
-  @Get()
-  listar() {
-    return this.players.listar();
   }
 
   @Post()
@@ -22,6 +17,7 @@ export class PlayersController {
     return this.players.registrar(dto);
   }
 
+  /** Reingreso desde otro dispositivo: exige apodo + código de reingreso. */
   @Post("entrar")
   entrar(@Body() dto: EntrarJugadorDto) {
     return this.players.entrar(dto);

@@ -23,6 +23,16 @@ export class LoginDto {
   password!: string;
 }
 
+export class CambiarPasswordDto {
+  @IsString()
+  passwordActual!: string;
+
+  @IsString()
+  @MinLength(10, { message: "La nueva contraseña debe tener al menos 10 caracteres" })
+  @MaxLength(72)
+  passwordNueva!: string;
+}
+
 export class InvitadoDto {
   @IsOptional()
   @IsString()
