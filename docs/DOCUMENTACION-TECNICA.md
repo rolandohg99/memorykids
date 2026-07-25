@@ -1,0 +1,368 @@
+# 🛠 Memoria Kids — Documentación Técnica
+
+> Arquitectura, código, API, base de datos y operación.
+> Audiencia: desarrolladores. Para las reglas del producto, ver la [Documentación Funcional](DOCUMENTACION-FUNCIONAL.md).
+
+---
+
+## 1. Visión general
+
+Monorepo con dos aplicaciones y una base de datos:
+
+```
+┌─────────────────────────┐         ┌──────────────────────────┐
+│  Frontend  (Next.js 15) │  HTTP   │  Backend  (NestJS 11)    │
+│  puerto 3000            │ ──────► │  puerto 4000  /api       │
+│  · Juego (offline-first)│  JSON   │  · Auth JWT              │
+│  · Panel admin /admin   │  +JWT   │  · Contenido / Partidas  │
+└─────────────────────────┘         └───────────┬──────────────┘
+        │ localStorage                          │ Prisma 6
+        ▼                                       ▼
+  Progreso local por perfil          ┌──────────────────────────┐
+  (Zustand persist, migrable)        │ PostgreSQL 16 (Docker)   │
+                                     │ contenedor memoria-kids-db│
+                                     └──────────────────────────┘
+```
+
+Decisión clave: **el juego es offline-first**. Todo el gameplay funciona sin backend (contenido embebido + localStorage). El backend aporta identidad de participantes, ranking, métricas y administración de contenido. La sincronización es **oportunista**: si la API responde se usa; si no, el juego sigue con lo local (§4).
+
+### Stack
+
+| Capa | Tecnología | Versión |
+| --- | --- | --- |
+| UI | Next.js (App Router) / React / TypeScript | 15.1 / 19 / 5.7 |
+| Estilos | TailwindCSS (dark mode por clase) | 3.4 |
+| Animación | Framer Motion | 11 |
+| Estado | Zustand + middleware `persist` | 5 |
+| Efectos | canvas-confetti, Web Audio API, SpeechSynthesis | — |
+| API | NestJS + class-validator | 11 |
+| ORM | Prisma | 6 |
+| BD | PostgreSQL (Docker, `postgres:16-alpine`) | 16 |
+| Auth | JWT (`@nestjs/jwt`), bcryptjs | HS256, 7 días |
+
+---
+
+## 2. Estructura del repositorio
+
+```
+memoria/
+├─ docker-compose.yml          # servicio db (PostgreSQL 16 + volumen pgdata)
+├─ package.json                # frontend; script dev:all orquesta todo
+├─ tailwind.config.ts          # darkMode:"class", animaciones float/wiggle/pop
+├─ public/                     # manifest.json, sw.js, icon.svg  (PWA)
+├─ src/
+│  ├─ app/                     # rutas (App Router, todas client components)
+│  │  ├─ page.tsx              # Inicio
+│  │  ├─ play/page.tsx         # selector categoría → variantes → dificultad
+│  │  ├─ play/game/page.tsx    # lee query params y monta GameBoard
+│  │  ├─ games/{page,intruso,simon}
+│  │  ├─ shop/ progress/ achievements/ profiles/ parents/ settings/
+│  │  └─ admin/page.tsx        # panel admin (consume la API)
+│  ├─ components/
+│  │  ├─ GameBoard.tsx         # máquina de estados del juego principal
+│  │  ├─ MemoryCard.tsx        # carta con volteo 3D (CSS) y reverso equipable
+│  │  ├─ RiddleModal.tsx       # adivinanza modal
+│  │  ├─ Mascot.tsx  Stars.tsx  BigButton.tsx  MissionsPanel.tsx
+│  │  └─ AppShell.tsx          # tema, fondo equipado, SW, música
+│  └─ lib/
+│     ├─ types.ts              # tipos compartidos del dominio
+│     ├─ data.ts               # ⭐ contenido base (cats/adivinanzas/tienda/misiones/logros)
+│     ├─ store.ts              # estado persistente por perfil + migraciones
+│     ├─ api.ts                # cliente API: participantes, partidas (cola offline), progreso, contenido
+│     ├─ sync.ts               # orquestador: fusión por XP, subida agrupada, disparadores
+│     ├─ useCategories.ts      # contenido con estrategia caché → servidor → local
+│     ├─ audio.ts              # SFX sintetizados, música, voz
+│     └─ confetti.ts
+├─ backend/
+│  ├─ .env                     # DATABASE_URL, JWT_SECRET, API_PORT
+│  ├─ prisma/
+│  │  ├─ schema.prisma         # 12 modelos (§6)
+│  │  ├─ migrations/
+│  │  └─ seed.ts               # importa contenido desde ../../src/lib/data.ts
+│  └─ src/
+│     ├─ main.ts               # prefijo /api, CORS, ValidationPipe global
+│     ├─ app.module.ts         # JwtModule global + módulos
+│     ├─ prisma/               # PrismaService global
+│     ├─ auth/                 # controller/service/DTOs + guards
+│     ├─ players/              # participantes: nombre único, alta y reingreso
+│     ├─ progress/             # instantánea completa del progreso + totales derivados
+│     ├─ content/              # categorías/cartas/adivinanzas (público + CRUD admin)
+│     ├─ games/                # partidas, estadística agregada, ranking
+│     └─ admin/                # métricas y usuarios
+└─ docs/                       # esta documentación
+```
+
+---
+
+## 3. Frontend
+
+### 3.1 Rutas y renderizado
+
+Todas las páginas son **client components** prerenderizadas estáticamente (`○ Static` en el build; 16 rutas, First Load JS ≈ 105–171 kB). No hay data-fetching en servidor: el estado vive en el cliente. `play/game` lee `useSearchParams` (envuelto en `<Suspense>`): `?cat=<slug>&mode=<easy|normal|hard>&players=2&sound=1`.
+
+### 3.2 Estado global (`src/lib/store.ts`)
+
+Zustand con `persist` en `localStorage`, clave **`memoria-kids`**, `version: 2`.
+
+```ts
+Store = {
+  settings: { sound, music, dark, narration, highContrast, english, sessionLimitMin },
+  profiles: Profile[],          // multi-perfil
+  activeId: string,
+}
+Profile = {
+  id, name, emoji,
+  apiId?, token?,               // vínculo con el participante registrado en el servidor
+  stats: Stats,                 // 25+ contadores (games, wins, xp, coins, dayStreak…)
+  shop:  { ownedAvatars[], ownedBackgrounds[], ownedCardBacks[], avatar, background, cardBack },
+  missions: { date: 'YYYY-MM-DD', missions: Mission[] },
+}
+```
+
+Puntos importantes:
+
+- **Migración**: `migrate(persisted, version)` convierte el formato v0/v1 (`{settings, stats}` sin perfiles) en un perfil "Jugador 1" conservando todo. Al subir de versión de esquema, incrementar `version` y extender `migrate`.
+- **Acciones con retorno**: `recordGame(result)` y `recordMinigame(result)` devuelven `{ newAchievements, completedMissions }` para que la UI muestre los toasts en la pantalla de resultado. Internamente: actualizan stats, racha de días (`touchDay`), progreso de misiones (`applyMissionProgress`, abona monedas al completar) y reevalúan logros (`evaluateAchievements`, funciones puras sobre `Stats`).
+- **Selectores/hooks**: `useActiveProfile`, `useActiveStats`, `useActiveShop`, `useMascotEmoji`, `useBackgroundColors`, `useCardBack`, `useSessionLimitReached`, `usePlayerLevel`.
+- **Hidratación**: las páginas que leen el store montan tras un `useEffect(() => setMounted(true))` para evitar mismatch SSR/cliente (el HTML estático se genera con el estado inicial).
+
+### 3.3 GameBoard: máquina de estados
+
+Fases: `preview → playing → won | lost` (modo sonido arranca directo en `playing`).
+
+- El mazo se baraja **en el cliente dentro de `setupGame()`** (nunca en render: evita mismatch de hidratación). Cada `DeckCard = { key, cardId, face, label, en, isAudio }`.
+- Comparación de pareja por `cardId`; `checking` (ref) bloquea clics durante la resolución; tiempos: match 350 ms → adivinanza a los 650 ms; mismatch voltea a los 1000 ms.
+- El cronómetro es un `setInterval` de 1 s activo solo en `playing` sin adivinanza abierta.
+- `finishGame` es idempotente (ref `recorded`) y calcula bonus, estrellas, `fastWin` y llama a `recordGame` (excepto en 2 jugadores, que no registra).
+- Pareja dorada: `goldenId` se elige en `setupGame`; puntos = `(golden ? 100 : 50) + streak*10`.
+- Power-ups usan `spendCoins()` del store (transaccional: devuelve `false` si no alcanza).
+
+### 3.4 Audio (`src/lib/audio.ts`)
+
+Sin archivos de audio: todo se **sintetiza con Web Audio API** (osciladores + envolventes). `sfx.{flip,click,match,wrong,riddleOk,win,lose}`, `simonTone(i)` (4 notas), música de fondo procedural (`startMusic`/`stopMusic`, arranca tras el primer `pointerdown` por la política de autoplay). Voz con SpeechSynthesis: `speak()` respeta el ajuste de narración; `say(text, lang)` es incondicional porque es mecánica de juego (modo sonido, inglés `en-US`). Los ajustes se leen del localStorage persistido para no acoplar el módulo al store.
+
+### 3.5 Estilos y tema
+
+- Tokens en `globals.css`: variables `--bg-from/via/to` para el gradiente de fondo; la clase `.dark` (en `<html>`) las redefine. El **fondo comprado** se aplica como estilo inline sobre `:root` solo en modo claro (AppShell), para que el modo oscuro conserve su paleta.
+- Utilidades propias: `.btn-3d` (botón con "grosor" tipo Duolingo), `.kids-panel` (panel translúcido), `.flip-scene/.flip-inner/.flip-face` (volteo 3D por CSS).
+- `prefers-reduced-motion: reduce` desactiva animaciones y transiciones.
+
+### 3.6 PWA
+
+`public/manifest.json` (standalone, es, icono SVG) + `public/sw.js` registrado en AppShell: cache **network-first con fallback a caché** del mismo origen, versionada (`memoria-kids-v1` — bump manual al cambiar assets críticos). La app funciona offline tras la primera visita e instalable en Android/iOS/escritorio.
+
+### 3.7 Sincronización con la API (`src/lib/api.ts`)
+
+Toda la comunicación con el backend vive aquí y sigue una regla: **nunca romper el juego**. `request()` aplica `AbortController` con timeout de 6 s y lanza `ApiError` (con `status`) solo cuando el servidor respondió; un fallo de red es un error distinto, y eso permite diferenciar "nombre repetido" (409) de "no hay servidor".
+
+| Función | Uso |
+| --- | --- |
+| `comprobarNombre`, `registrarJugador`, `entrarJugador`, `listarJugadores` | Alta y reingreso de participantes |
+| `apiViva()` | Detecta si hay backend para adaptar la UI |
+| `enviarPartida(token, resultado)` | Envía la partida al histórico; si falla la **encola** en `localStorage['mk-cola-partidas']` |
+| `vaciarCola()` | Reintenta la cola; descarta permanentes (400/401/403/404) y respeta un máximo de 10 intentos y 50 items |
+| `bajarProgreso` / `subirProgreso` | Instantánea completa del jugador (stats, tienda, misiones, logros) |
+| `descargarContenido()` / `contenidoEnCache()` | Categorías del panel admin, cacheadas en `localStorage['mk-contenido']` |
+| `ranking()` | Top de jugadores para la pantalla de progreso |
+
+Detalles de diseño:
+
+- **Mapeo remoto → dominio**: `aCategoria()` traduce el modelo en español de la BD (`cartas`, `adivinanzas`, `respuestas`) al tipo `Category` del juego, recuperando las **traducciones al inglés** desde el contenido local por etiqueta (la BD aún no las guarda).
+- **Filtro de calidad**: solo se aceptan categorías con ≥ 12 cartas y ≥ 1 adivinanza, para que una categoría a medio crear en el panel no rompa el modo difícil.
+- **Dónde se dispara**: `GameBoard.finishGame` llama a `enviarPartida` si el perfil activo tiene `token` (lee el store con `useStore.getState()`, sin suscribirse); `useCategories()` refresca el contenido en cada carga; la sincronización del progreso la orquesta `sync.ts` (§3.8).
+- El modo 2 jugadores no se sincroniza (es modo fiesta y no escribe estado).
+
+### 3.8 Orquestador de sincronización (`src/lib/sync.ts`)
+
+**Modelo mental**: el cliente es el motor del juego (calcula puntos, misiones y logros), así que es la **fuente de verdad**; el servidor guarda su instantánea y deriva los totales para el ranking.
+
+- **Fusión por XP**: `sincronizarPerfil()` baja la instantánea remota; si `remoto.stats.xp > local.stats.xp` la aplica al store (`applyRemoteProgress`), si no sube la local. Regla simple, determinista y explicable ("gana el progreso más avanzado"). El caso "dispositivo nuevo" (local 0) cae naturalmente en el primer camino.
+- **Subida agrupada**: `programarSubida()` debouncea 2,5 s, de modo que una partida que dispara stats + misiones + logros produce **una sola** petición.
+- **Anti-bucle**: `ultimaSubida` guarda la huella (`JSON.stringify`) de lo último enviado; si la instantánea no cambió no se reenvía, así aplicar un snapshot remoto no dispara una subida infinita.
+- **Disparadores** (`iniciarSincronizacion()`, montado en `AppShell`): al arrancar (vaciar cola + fusionar), en cada cambio de `profiles` vía `useStore.subscribe`, en el evento `online`, y en `visibilitychange → hidden` (última oportunidad antes de cerrar la pestaña).
+- **Cambio de jugador**: `reiniciarSincronizacion()` limpia la huella y vuelve a fusionar (la pantalla de perfiles lo llama al crear, entrar y cambiar de perfil).
+- `applyRemoteProgress` rellena huecos con los valores iniciales (tolerante a instantáneas de versiones anteriores) y **regenera las misiones** si la instantánea no es de hoy.
+
+### 3.9 Panel admin (`src/app/admin/page.tsx`)
+
+Cliente puro contra la API (`NEXT_PUBLIC_API_URL`, default `http://localhost:4000/api`). Token JWT en `localStorage['mk-admin-token']`; verifica `usuario.rol === 'ADMIN'` en el login. Helper `api(path, options, token)` con manejo de errores uniforme. Pestañas: Resumen, Contenido (CRUD cartas/adivinanzas), Ranking, Usuarios.
+
+---
+
+## 4. Backend (NestJS)
+
+### 4.1 Bootstrap y transversales
+
+`main.ts`: `dotenv/config` (primera importación), CORS abierto (restringir origen en producción), prefijo global **`/api`**, `ValidationPipe({ whitelist: true, transform: true })` — los DTOs con `class-validator` rechazan campos extra y castean tipos. Puerto: **`API_PORT`** (no `PORT`: esa variable puede venir heredada del entorno del frontend y provocar `EADDRINUSE`).
+
+### 4.2 Autenticación y autorización
+
+- `JwtModule.register({ global: true, secret: JWT_SECRET, expiresIn: '7d' })`.
+- Payload: `{ sub: usuarioId, rol, nombre }`.
+- **`JwtAuthGuard`**: extrae `Authorization: Bearer`, `verifyAsync`, adjunta `req.user`; 401 si falta/expira.
+- **`AdminGuard`** (se usa *después* del anterior): 403 si `rol !== 'ADMIN'`.
+- Contraseñas con `bcryptjs` (salt 10). Invitados: usuario sin email ni hash (`esInvitado: true`).
+
+### 4.3 Endpoints
+
+| Método y ruta | Auth | Descripción |
+| --- | --- | --- |
+| `POST /api/auth/registro` | — | `{email, password(≥6), nombre}` → `{token, usuario}` (409 si el correo existe) |
+| `POST /api/auth/login` | — | → `{token, usuario}` (401 credenciales) |
+| `POST /api/auth/invitado` | — | `{nombre?, avatar?}` → cuenta invitado + token |
+| `GET /api/auth/perfil` | JWT | Perfil + estadística + logros |
+| `GET /api/jugadores/disponible?nombre=` | — | `{disponible, motivo?}` — validación en vivo del nombre |
+| `POST /api/jugadores` | — | Registra participante por nombre único → `{token, jugador}` (409 si existe, 400 si el nombre no cumple) |
+| `POST /api/jugadores/entrar` | — | Reingreso por nombre → `{token, jugador}` (404 si no existe) |
+| `GET /api/jugadores` | — | Lista de participantes con sus estadísticas |
+| `GET /api/categorias` | — | Categorías activas con cartas y adivinanzas (respuestas ordenadas) |
+| `POST /api/categorias` · `PATCH/DELETE /api/categorias/:id` | ADMIN | CRUD categoría |
+| `POST /api/categorias/:id/cartas` · `PATCH/DELETE /api/cartas/:id` | ADMIN | CRUD carta (`etiqueta`, `cara`, `imagenUrl?`, `audioUrl?`) |
+| `POST /api/categorias/:id/adivinanzas` · `PATCH/DELETE /api/adivinanzas/:id` | ADMIN | CRUD adivinanza con respuestas anidadas (2–4; exactamente una correcta, si no 400) |
+| `POST /api/partidas` | JWT | Guarda la partida en el **histórico** (por `categoriaSlug`). No toca `Estadistica` |
+| `GET /api/progreso` | JWT | Instantánea completa guardada (o `null`) |
+| `PUT /api/progreso` | JWT | Guarda instantánea + escribe `Estadistica` (ranking) + registra logros conseguidos |
+| `GET /api/partidas/mias` | JWT | Últimas 50 partidas propias |
+| `GET /api/ranking` | — | Top 20 por XP (excluye ADMIN) |
+| `GET /api/admin/resumen` | ADMIN | Totales + partidas por categoría + últimos 7 días |
+| `GET /api/admin/usuarios` · `DELETE /api/admin/usuarios/:id` | ADMIN | Gestión de usuarios (un admin no puede autoborrarse) |
+
+### 4.4 Participantes con nombre único (`PlayersService`)
+
+Identidad pensada para niños: **sin contraseña**, solo un nombre que nadie más puede usar.
+
+- `Usuario.nombreClave` (columna `TEXT UNIQUE`, nullable) guarda el nombre **normalizado**: `trim` → espacios colapsados → minúsculas → `normalize("NFD")` sin marcas diacríticas. Así "Sofía", "sofia" y "SOFIA" colisionan; el `nombre` original se conserva para mostrarlo tal cual lo escribió el niño.
+- Es nullable a propósito: las cuentas con correo y el admin no participan de este espacio de nombres (el índice único de Postgres ignora los `NULL`).
+- Validación del DTO: 2–20 caracteres y regex Unicode `^[\p{L}\p{N} '´-]+$` (letras con acentos/ñ, números, espacios; nada de símbolos ni etiquetas HTML).
+- El token que emite es el mismo JWT del resto de la API (`rol: NINO`), así `POST /api/partidas` funciona sin código especial.
+
+### 4.5 Progreso y separación de responsabilidades
+
+Dos endpoints escriben cosas distintas, y esa separación es deliberada para **no contar dos veces** el mismo resultado:
+
+| Escribe | Quién | Contenido |
+| --- | --- | --- |
+| `Partida` (histórico) | `POST /api/partidas` | Una fila por partida de memoria: categoría, dificultad, puntaje, tiempo. Alimenta el gráfico por categoría y las métricas temporales. **No** muta agregados |
+| `Progreso` + `Estadistica` + `LogroUsuario` | `PUT /api/progreso` | Instantánea JSON íntegra + totales normalizados (XP, monedas, victorias, rachas…) + logros por slug |
+
+Consecuencia visible: en el panel, "partidas" del Resumen (histórico, solo memoria) y "partidas" de Usuarios (total del jugador, incluye minijuegos) son **cifras distintas por diseño**; las etiquetas de la interfaz lo explicitan.
+
+`ProgressService.guardar` hace `progreso.upsert` + `estadistica.upsert` en una transacción, y `logroUsuario.createMany({ skipDuplicates: true })` fuera de ella (idempotente por PK compuesta).
+
+---
+
+## 5. Base de datos
+
+### 5.1 Modelos (backend/prisma/schema.prisma)
+
+| Modelo | Rol | Relaciones clave |
+| --- | --- | --- |
+| `Usuario` | Cuentas (enum `Rol`: NINO/PADRE/ADMIN; invitados; `nombreClave` único para participantes; `googleId` reservado) | 1-1 `Estadistica`, `Configuracion`; 1-N `Partida`; N-M logros/recompensas |
+| `Categoria` | Temática (slug único, `nivelRequisito`, `orden`, `activa`) | 1-N `Carta`, `Adivinanza` (cascade) |
+| `Carta` | Carta del memory (`cara` emoji o texto, `imagenUrl/audioUrl` opcionales) | N-1 `Categoria` |
+| `Adivinanza` / `Respuesta` | Pregunta + 2-4 opciones (`esCorrecta`, `orden`) | cascade |
+| `Partida` | Historial (enum `Dificultad`; índice `[usuarioId, jugadaEn]`) | N-1 usuario y categoría |
+| `Estadistica` | Agregado 1-1 por usuario (fuente del ranking); lo escribe `PUT /api/progreso` | — |
+| `Progreso` | Instantánea 1-1 del estado del cliente (`datos JSONB` + `actualizadoEn`) | cascade desde `Usuario` |
+| `Logro` / `LogroUsuario` | Catálogo + tabla puente con PK compuesta | — |
+| `Nivel` | Tabla de XP requerido por nivel | — |
+| `Configuracion` | Ajustes por usuario (para sincronización futura) | — |
+| `Recompensa` / `RecompensaUsuario` | Catálogo de tienda + propiedad | — |
+
+Convención: nombres de modelo y campo **en español**, ids `cuid()`, borrado en cascada desde el agregado padre.
+
+### 5.2 Seed (`backend/prisma/seed.ts`)
+
+Importa directamente `CATEGORIES`, `ACHIEVEMENTS`, `SHOP_*` y `XP_PER_LEVEL` **desde `src/lib/data.ts` del frontend** (fuente única de contenido; el archivo es TS puro sin dependencias de React). Corre con `ts-node -P prisma/tsconfig.seed.json`. Idempotente: upserts por slug/email; las categorías existentes se omiten (no pisa ediciones del panel). Crea: admin (`admin@memoria.kids`/`admin123`), 10 categorías (120 cartas, 80 adivinanzas), 12 logros, 20 niveles, 16 recompensas.
+
+### 5.3 Docker
+
+`docker-compose.yml` levanta `postgres:16-alpine` como `memoria-kids-db`: puerto 5432, credenciales `memoria/memoria123`, BD `memoria_kids`, volumen `pgdata` (los datos sobreviven reinicios), healthcheck `pg_isready`, `restart: unless-stopped`.
+
+---
+
+## 6. Configuración (variables de entorno)
+
+| Variable | Dónde | Default | Uso |
+| --- | --- | --- | --- |
+| `DATABASE_URL` | `backend/.env` | `postgresql://memoria:memoria123@localhost:5432/memoria_kids?schema=public` | Prisma |
+| `JWT_SECRET` | `backend/.env` | (dev) | Firma de tokens — **cambiar en producción** |
+| `API_PORT` | `backend/.env` | 4000 | Puerto de la API |
+| `NEXT_PUBLIC_API_URL` | frontend (build) | `http://localhost:4000/api` | Base de la API para el panel admin |
+
+`backend/.env` está en `.gitignore`; versionar solo `.env.example`.
+
+---
+
+## 7. Desarrollo y operación
+
+### Comandos
+
+| Comando (desde la raíz) | Qué hace |
+| --- | --- |
+| `npm run dev:all` | **Todo**: Docker db + API watch (`[api]`) + Next dev (`[web]`) vía concurrently |
+| `npm run dev` / `npm run build && npm start` | Solo frontend (dev / prod) |
+| `cd backend && npm run start:dev` | Solo API con recarga |
+| `cd backend && npm run build && npm start` | API en producción (`dist/main.js`) |
+| `cd backend && npx prisma migrate dev` | Crear/aplicar migraciones (interactivo; en entornos no interactivos: escribir el SQL en `prisma/migrations/<ts>_<nombre>/migration.sql` y aplicar con `npx prisma migrate deploy`) |
+| `cd backend && npx prisma db seed` | Poblar contenido + admin |
+| `cd backend && npx prisma studio` | Explorador visual de la BD |
+
+### Advertencias operativas
+
+1. **No ejecutar `next build` con `next dev` corriendo**: comparten `.next/` y el build de producción corrompe el estado del dev server (chunks 404, la página deja de hidratarse). Detener el dev server primero.
+2. El tsconfig raíz **excluye `backend/`**; el del backend excluye `prisma/` del build de Nest (el seed tiene su propio tsconfig). No "unificarlos".
+3. La API usa `API_PORT`, no `PORT` (ver §4.1).
+4. `docker compose down -v` borra el volumen de datos; recuperación: `migrate dev` + `db seed`.
+
+### Despliegue (guía corta)
+
+- **Frontend**: `next build` — hoy es 100 % estático; cualquier hosting Node/estático sirve (Vercel, etc.). Configurar `NEXT_PUBLIC_API_URL`.
+- **Backend**: `nest build` + `node dist/main.js` detrás de un proxy TLS; restringir CORS al dominio del frontend; `JWT_SECRET` fuerte; `prisma migrate deploy` en el pipeline.
+- **BD**: PostgreSQL gestionado o el contenedor con backups del volumen.
+
+---
+
+## 8. Calidad, pruebas y limitaciones
+
+**Verificación realizada** (manual, navegador + API): flujo completo del juego (preview, aciertos/fallos, adivinanzas, victoria, persistencia), tienda (compra/equipamiento/monedas), misiones y logros (auto-otorgados), perfiles (creación/cambio/migración v1→v2), zona de padres (puerta y límite), minijuegos completos, API end-to-end (registro/invitado/login, partida → estadística → ranking → métricas, guards 401/403), panel admin (login, CRUD real contra PostgreSQL).
+
+Sobre la sincronización y los participantes se verificó además: nombre duplicado rechazado en exacto, en minúsculas y con acentos (`Sofía`/`sofia`/`SOFÍA`, `Nicolás`/`nicolas`); validación en vivo en la UI con bloqueo del botón; nombres con símbolos rechazados (400); partida ganada en el juego → aparece en ranking y métricas admin; carta creada por API → visible en el contenido del juego con el inglés preservado; **cola offline**: con `/partidas` bloqueado la partida se encola y al recargar se envía sola (cola a 0, partida contabilizada).
+
+**Sincronización completa del progreso**, verificada de punta a punta: una jugadora registrada generó progreso variado (partida de memoria + minijuego + compra en la tienda) y la instantánea subió sola con XP, monedas, récord del minijuego, reversos comprados, progreso de las 3 misiones y logros (también materializados en `LogroUsuario`). Se **borró todo el almacenamiento local** para simular un dispositivo nuevo y, al entrar con 🔑 escribiendo el nombre en minúsculas, se recuperó íntegro (131 XP, 28 monedas, 3 logros, compras con el reverso equipado, récord del Intruso y misiones del día). Después, un minijuego jugado en el "dispositivo nuevo" volvió a subir solo (141 XP en servidor y ranking). Se comprobó la ausencia de doble conteo: histórico = 1 fila (solo memoria), totales = 3 partidas (incluye minijuegos).
+
+Ambos builds de producción compilan sin errores ni warnings de tipos.
+
+**Limitaciones conocidas / deuda técnica**:
+
+1. **Sin suite de tests automatizados** (unit/e2e). Candidatos de mayor valor: `evaluateAchievements`, `applyMissionProgress`, migración del store, `PlayersService.normalizar`, `vaciarCola`, la fusión por XP de `sync.ts`, guards.
+2. **La fusión es "todo o nada" por XP**: si un niño juega en dos dispositivos sin sincronizar entre medias, el de menos XP pierde su avance (no hay fusión campo a campo ni CRDT). Es una decisión consciente por simplicidad y previsibilidad; mitigable subiendo al ocultar la app, que ya se hace.
+3. **El cliente es la autoridad del progreso**: el servidor acepta los totales que le envía el navegador, así que un usuario técnico podría inflar su XP editando el almacenamiento local. Para un ranking con consecuencias reales habría que validar en servidor a partir del histórico de partidas.
+4. Subida de **archivos** (imágenes/audio) no implementada: las cartas aceptan URLs.
+4. Google Login pendiente (el esquema ya tiene `googleId`).
+5. CORS abierto y contraseña admin por defecto: endurecer antes de exponer a internet.
+6. Emojis como arte: dependen de la fuente del SO (Windows/Android/iOS los renderizan distinto).
+7. **Sin contraseña, un nombre es suplantable**: cualquiera que sepa el nombre puede entrar con 🔑 Ya me registré. Es aceptable en un aula o una casa; para uso público hace falta un PIN o vincular correo del adulto.
+8. El token del participante vive en `localStorage` (7 días) y no se renueva solo: al expirar, las partidas se encolan y se descartan como permanentes (401). Pendiente: refresco de token o reingreso automático.
+
+---
+
+## 9. Hoja de ruta técnica (siguiente fase)
+
+1. **Endurecer la identidad**: PIN opcional por participante o vinculación con correo del adulto, y refresco de token (§8.9).
+2. **Validar el progreso en servidor** (§8.3) si el ranking llega a tener consecuencias: recalcular XP desde el histórico de partidas en vez de confiar en el cliente.
+3. Histórico de minijuegos (`Partida` no encaja: no tienen categoría ni dificultad) → tabla propia o campo `tipo`, para completar el gráfico del panel.
+4. Uploads (multer + almacenamiento S3-compatible) para el panel; guardar la traducción al inglés en `Carta` para no depender del contenido local.
+5. Tests (Vitest para `lib/`, supertest e2e para la API) y CI.
+6. Nuevos juegos educativos reutilizando `recordMinigame` + misiones + tienda (rutas nuevas bajo `/games`); la sincronización los cubre automáticamente al viajar en la instantánea.
+
+---
+
+## 10. Convenciones del proyecto
+
+- **Idioma**: dominio, UI, BD y comentarios en español; código (identificadores técnicos estándar) en inglés donde es idiomático (`store`, `GameBoard`).
+- Componentes de página: client components con gate de `mounted` si leen estado persistido.
+- El contenido educativo se edita en **un solo lugar**: `src/lib/data.ts` (el seed lo propaga a la BD).
+- Barajado y aleatoriedad siempre en efectos/handlers de cliente, nunca en render.
+- Sonido: siempre a través de `sfx.*` (respeta ajustes); nunca instanciar AudioContext fuera de `audio.ts`.
+- Commits/PRs: no aplicable aún (el directorio no es repo git).

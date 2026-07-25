@@ -1,0 +1,19 @@
+{
+  "name": "Memoria Kids",
+  "short_name": "Memoria Kids",
+  "description": "Juego educativo de memoria para niños de 4 a 10 años",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#7dd3fc",
+  "theme_color": "#8b5cf6",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

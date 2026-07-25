@@ -1,0 +1,202 @@
+// Esquema de base de datos de Memoria Kids (Fase 2: backend NestJS)
+// PostgreSQL + Prisma ORM. Cubre usuarios, contenido administrable,
+// partidas, logros, estadísticas y recompensas.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Rol {
+  NINO
+  PADRE
+  ADMIN
+}
+
+enum Dificultad {
+  FACIL
+  NORMAL
+  DIFICIL
+}
+
+model Usuario {
+  id            String          @id @default(cuid())
+  email         String?         @unique // opcional: los niños pueden jugar como invitados
+  nombre        String
+  /// Nombre en minúsculas y sin acentos: garantiza que no se repitan
+  /// participantes ("Ana", "ana" y "ANA" son el mismo jugador).
+  nombreClave   String?         @unique
+  avatar        String          @default("🦉")
+  rol           Rol             @default(NINO)
+  passwordHash  String? // null para invitados o login con Google
+  googleId      String?         @unique
+  esInvitado    Boolean         @default(false)
+  creadoEn      DateTime        @default(now())
+  partidas      Partida[]
+  logros        LogroUsuario[]
+  estadistica   Estadistica?
+  configuracion Configuracion?
+  recompensas   RecompensaUsuario[]
+  progreso      Progreso?
+}
+
+model Categoria {
+  id           String      @id @default(cuid())
+  slug         String      @unique
+  nombre       String
+  emoji        String
+  nivelRequisito Int       @default(1)
+  gradiente    String      @default("from-sky-400 to-blue-600")
+  activa       Boolean     @default(true)
+  orden        Int         @default(0)
+  cartas       Carta[]
+  adivinanzas  Adivinanza[]
+  partidas     Partida[]
+}
+
+model Carta {
+  id          String    @id @default(cuid())
+  categoriaId String
+  categoria   Categoria @relation(fields: [categoriaId], references: [id], onDelete: Cascade)
+  etiqueta    String // nombre hablado/leído ("Perro")
+  cara        String // emoji o texto mostrado ("🐶")
+  imagenUrl   String? // imagen subida desde el panel admin
+  audioUrl    String? // sonido de la carta
+  activa      Boolean   @default(true)
+}
+
+model Adivinanza {
+  id          String      @id @default(cuid())
+  categoriaId String
+  categoria   Categoria   @relation(fields: [categoriaId], references: [id], onDelete: Cascade)
+  pregunta    String
+  explicacion String
+  audioUrl    String?
+  activa      Boolean     @default(true)
+  respuestas  Respuesta[]
+}
+
+model Respuesta {
+  id           String     @id @default(cuid())
+  adivinanzaId String
+  adivinanza   Adivinanza @relation(fields: [adivinanzaId], references: [id], onDelete: Cascade)
+  texto        String
+  emoji        String
+  esCorrecta   Boolean    @default(false)
+  orden        Int        @default(0)
+}
+
+model Partida {
+  id             String     @id @default(cuid())
+  usuarioId      String
+  usuario        Usuario    @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  categoriaId    String
+  categoria      Categoria  @relation(fields: [categoriaId], references: [id])
+  dificultad     Dificultad
+  ganada         Boolean
+  puntaje        Int
+  estrellas      Int        @default(0)
+  parejas        Int
+  errores        Int
+  intentos       Int
+  adivinanzasOk  Int        @default(0)
+  adivinanzasTot Int        @default(0)
+  segundos       Int
+  jugadaEn       DateTime   @default(now())
+
+  @@index([usuarioId, jugadaEn])
+}
+
+model Logro {
+  id          String         @id @default(cuid())
+  slug        String         @unique
+  nombre      String
+  emoji       String
+  descripcion String
+  usuarios    LogroUsuario[]
+}
+
+model LogroUsuario {
+  usuarioId  String
+  logroId    String
+  usuario    Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  logro      Logro    @relation(fields: [logroId], references: [id], onDelete: Cascade)
+  obtenidoEn DateTime @default(now())
+
+  @@id([usuarioId, logroId])
+}
+
+model Estadistica {
+  id             String  @id @default(cuid())
+  usuarioId      String  @unique
+  usuario        Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  partidas       Int     @default(0)
+  victorias      Int     @default(0)
+  derrotas       Int     @default(0)
+  parejas        Int     @default(0)
+  adivinanzasOk  Int     @default(0)
+  adivinanzasTot Int     @default(0)
+  errores        Int     @default(0)
+  intentos       Int     @default(0)
+  mejorPuntaje   Int     @default(0)
+  rachaActual    Int     @default(0)
+  mejorRacha     Int     @default(0)
+  segundosJugados Int    @default(0)
+  xp             Int     @default(0)
+  monedas        Int     @default(0)
+}
+
+/// Instantánea completa del progreso local del jugador (stats, tienda,
+/// misiones). Permite recuperar todo al cambiar de dispositivo; el motor de
+/// juego vive en el cliente, así que este JSON es la copia fiel de su estado.
+model Progreso {
+  id            String   @id @default(cuid())
+  usuarioId     String   @unique
+  usuario       Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  datos         Json
+  actualizadoEn DateTime @updatedAt
+}
+
+model Nivel {
+  id          Int    @id
+  xpRequerido Int
+  nombre      String
+  recompensa  String? // descripción de lo que desbloquea (categoría, fondo, sonido…)
+}
+
+model Configuracion {
+  id        String  @id @default(cuid())
+  usuarioId String  @unique
+  usuario   Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  sonido    Boolean @default(true)
+  musica    Boolean @default(true)
+  modoOscuro Boolean @default(false)
+  narracion Boolean @default(false)
+  contraste Boolean @default(false)
+  idioma    String  @default("es")
+}
+
+model Recompensa {
+  id          String              @id @default(cuid())
+  slug        String              @unique
+  tipo        String // moneda | pegatina | trofeo | avatar | fondo | animacion
+  nombre      String
+  emoji       String
+  costo       Int                 @default(0)
+  nivelMinimo Int                 @default(1)
+  usuarios    RecompensaUsuario[]
+}
+
+model RecompensaUsuario {
+  usuarioId    String
+  recompensaId String
+  usuario      Usuario    @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  recompensa   Recompensa @relation(fields: [recompensaId], references: [id], onDelete: Cascade)
+  obtenidaEn   DateTime   @default(now())
+
+  @@id([usuarioId, recompensaId])
+}

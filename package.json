@@ -1,0 +1,31 @@
+{
+  "name": "memoria-kids",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Juego de memoria educativo para niños de 4 a 10 años",
+  "scripts": {
+    "dev": "next dev",
+    "dev:all": "docker compose up -d db && concurrently -n api,web -c blue,magenta \"npm run start:dev --prefix backend\" \"next dev\"",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "canvas-confetti": "^1.9.3",
+    "framer-motion": "^11.15.0",
+    "next": "15.1.6",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "zustand": "^5.0.2"
+  },
+  "devDependencies": {
+    "@types/canvas-confetti": "^1.9.0",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "autoprefixer": "^10.4.20",
+    "concurrently": "^10.0.4",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.7.0"
+  }
+}
