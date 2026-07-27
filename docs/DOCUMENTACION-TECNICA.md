@@ -39,6 +39,7 @@ Decisión clave: **el juego es offline-first**. Todo el gameplay funciona sin ba
 | ORM | Prisma | 6 |
 | BD | PostgreSQL (Docker, `postgres:16-alpine`) | 16 |
 | Auth | JWT (`@nestjs/jwt`), bcryptjs | HS256, 7 días |
+| Pruebas | Vitest (jsdom en el frontend, node en el backend) | 2 |
 
 ---
 
@@ -49,7 +50,11 @@ memoria/
 ├─ docker-compose.yml          # servicio db (PostgreSQL 16 + volumen pgdata)
 ├─ brand/                      # arte fuente (SVG) + assets de la ficha de Play
 ├─ android/twa-manifest.json   # plantilla de empaquetado TWA (Bubblewrap)
-├─ scripts/generar-iconos.mjs  # SVG → PNG (npm run iconos)
+├─ scripts/
+│  ├─ generar-iconos.mjs      # SVG → PNG (npm run iconos)
+│  └─ capturar-pantallas.mjs  # capturas de la ficha de Play por CDP (npm run capturas)
+├─ vitest.config.ts           # pruebas del frontend (jsdom)
+├─ tests/                     # contenido, i18n y progreso (36 pruebas)
 ├─ package.json                # frontend; script dev:all orquesta todo
 ├─ tailwind.config.ts          # darkMode:"class", animaciones float/wiggle/pop
 ├─ public/                     # manifest.json, sw.js, icon.svg  (PWA)
@@ -59,7 +64,8 @@ memoria/
 │  │  ├─ play/page.tsx         # selector categoría → variantes → dificultad
 │  │  ├─ play/game/page.tsx    # lee query params y monta GameBoard
 │  │  ├─ games/{page,intruso,simon}
-│  │  ├─ shop/ progress/ achievements/ profiles/ parents/ settings/
+│  │  ├─ shop/ progress/ achievements/ profiles/ parents/ settings/ privacidad/
+│  │  ├─ cuenta/page.tsx       # cuenta de familia: login del adulto + perfiles
 │  │  └─ admin/page.tsx        # panel admin (consume la API)
 │  ├─ components/
 │  │  ├─ GameBoard.tsx         # máquina de estados del juego principal
@@ -74,13 +80,16 @@ memoria/
 │     ├─ store.ts              # estado persistente por perfil + migraciones
 │     ├─ api.ts                # cliente API: participantes, partidas (cola offline), progreso, contenido
 │     ├─ sync.ts               # orquestador: fusión por XP, subida agrupada, disparadores
+│     ├─ cuenta.ts             # sesión del adulto (aparte del token de juego)
 │     ├─ useCategories.ts      # contenido con estrategia caché → servidor → local
 │     ├─ audio.ts              # SFX sintetizados, música, voz
 │     └─ confetti.ts
 ├─ backend/
-│  ├─ .env                     # DATABASE_URL, JWT_SECRET, API_PORT
+│  ├─ .env                     # DATABASE_URL, JWT_SECRET, API_PORT, FRONTEND_ORIGIN
+│  ├─ vitest.config.ts         # pruebas del backend (node)
+│  ├─ tests/                   # identidad y familia (18 pruebas)
 │  ├─ prisma/
-│  │  ├─ schema.prisma         # 12 modelos (§6)
+│  │  ├─ schema.prisma         # 14 modelos (§5.1)
 │  │  ├─ migrations/
 │  │  └─ seed.ts               # importa contenido desde ../../src/lib/data.ts
 │  └─ src/
@@ -88,7 +97,8 @@ memoria/
 │     ├─ app.module.ts         # JwtModule global + módulos
 │     ├─ prisma/               # PrismaService global
 │     ├─ auth/                 # controller/service/DTOs + guards
-│     ├─ players/              # participantes: nombre único, alta y reingreso
+│     ├─ players/              # participantes: apodo único, alta y reingreso con código
+│     ├─ family/               # cuentas de familia: adulto + perfiles de sus hijos
 │     ├─ progress/             # instantánea completa del progreso + totales derivados
 │     ├─ content/              # categorías/cartas/adivinanzas (público + CRUD admin)
 │     ├─ games/                # partidas, estadística agregada, ranking
@@ -116,7 +126,7 @@ Store = {
 }
 Profile = {
   id, name, emoji,
-  apiId?, token?,               // vínculo con el participante registrado en el servidor
+  apiId?, token?, codigo?,      // vínculo con el participante del servidor y su código de reingreso
   stats: Stats,                 // 25+ contadores (games, wins, xp, coins, dayStreak…)
   shop:  { ownedAvatars[], ownedBackgrounds[], ownedCardBacks[], avatar, background, cardBack },
   missions: { date: 'YYYY-MM-DD', missions: Mission[] },
@@ -221,7 +231,8 @@ Cliente puro contra la API (`NEXT_PUBLIC_API_URL`, default `http://localhost:400
 - Payload: `{ sub: usuarioId, rol, nombre }`.
 - **`JwtAuthGuard`**: extrae `Authorization: Bearer`, `verifyAsync`, adjunta `req.user`; 401 si falta/expira.
 - **`AdminGuard`** (se usa *después* del anterior): 403 si `rol !== 'ADMIN'`.
-- Contraseñas con `bcryptjs` (salt 10). Invitados: usuario sin email ni hash (`esInvitado: true`).
+- **`AdultoGuard`**: 403 si el rol no es `PADRE` ni `ADMIN`. Protege la gestión de la familia (§4.5) para que un token de perfil infantil no pueda administrarla aunque sea válido.
+- Contraseñas con `bcryptjs` (salt 10), mínimo 10 caracteres tanto al registrarse como al cambiarlas. Los perfiles infantiles no tienen contraseña: usan código de reingreso (§4.4) o cuelgan de una cuenta de adulto (§4.5).
 
 ### 4.3 Endpoints
 
@@ -297,7 +308,7 @@ Consecuencia visible: en el panel, "partidas" del Resumen (histórico, solo memo
 
 | Modelo | Rol | Relaciones clave |
 | --- | --- | --- |
-| `Usuario` | Cuentas (enum `Rol`: NINO/PADRE/ADMIN; invitados; `nombreClave` único para participantes; `googleId` reservado) | 1-1 `Estadistica`, `Configuracion`; 1-N `Partida`; N-M logros/recompensas |
+| `Usuario` | Cuentas y perfiles (enum `Rol`: NINO/PADRE/ADMIN; `nombreClave` único y `codigoHash` para participantes; `googleId` reservado) | **Autorrelación `padreId` → `hijos`** (familia, cascade); 1-1 `Estadistica`, `Configuracion`, `Progreso`; 1-N `Partida`; N-M logros/recompensas |
 | `Categoria` | Temática (slug único, `nivelRequisito`, `orden`, `activa`) | 1-N `Carta`, `Adivinanza` (cascade) |
 | `Carta` | Carta del memory (`cara` emoji o texto, `imagenUrl/audioUrl` opcionales) | N-1 `Categoria` |
 | `Adivinanza` / `Respuesta` | Pregunta + 2-4 opciones (`esCorrecta`, `orden`) | cascade |
@@ -309,7 +320,7 @@ Consecuencia visible: en el panel, "partidas" del Resumen (histórico, solo memo
 | `Configuracion` | Ajustes por usuario (para sincronización futura) | — |
 | `Recompensa` / `RecompensaUsuario` | Catálogo de tienda + propiedad | — |
 
-Convención: nombres de modelo y campo **en español**, ids `cuid()`, borrado en cascada desde el agregado padre.
+Son **14 modelos**. Convención: nombres de modelo y campo **en español**, ids `cuid()`, borrado en cascada desde el agregado padre (borrar la cuenta de un adulto borra los perfiles de sus hijos y todo su progreso).
 
 ### 5.2 Seed (`backend/prisma/seed.ts`)
 
@@ -375,6 +386,10 @@ Sobre la sincronización y los participantes se verificó además: nombre duplic
 
 **Sincronización completa del progreso**, verificada de punta a punta: una jugadora registrada generó progreso variado (partida de memoria + minijuego + compra en la tienda) y la instantánea subió sola con XP, monedas, récord del minijuego, reversos comprados, progreso de las 3 misiones y logros (también materializados en `LogroUsuario`). Se **borró todo el almacenamiento local** para simular un dispositivo nuevo y, al entrar con 🔑 escribiendo el nombre en minúsculas, se recuperó íntegro (131 XP, 28 monedas, 3 logros, compras con el reverso equipado, récord del Intruso y misiones del día). Después, un minijuego jugado en el "dispositivo nuevo" volvió a subir solo (141 XP en servidor y ranking). Se comprobó la ausencia de doble conteo: histórico = 1 fila (solo memoria), totales = 3 partidas (incluye minijuegos).
 
+**Cuentas de familia**, verificadas de extremo a extremo contra la API: alta de adulto con rol `PADRE`, rechazo de contraseñas cortas (400), creación de perfiles, listado desde la base, token de juego de un hijo y sincronización de su progreso (que sigue ahí al volver a iniciar sesión), y el aislamiento entre familias — pedir la sesión de un hijo ajeno o borrarlo devuelve **403**, y un token de perfil infantil no puede administrar la familia (**403**). Comprobado también en la interfaz: registro, alta de un hijo y botón «Jugar», que activa ese perfil en el dispositivo.
+
+**Correcciones de seguridad**, verificadas reproduciendo cada ataque: listado público de jugadores eliminado (404), reingreso solo con apodo rechazado sin emitir token, código incorrecto y apodo inexistente indistinguibles (401), token forjado con el antiguo secreto por defecto rechazado (401), credenciales `admin123` inválidas (401) y CORS sin cabecera de permiso para un origen ajeno.
+
 Ambos builds de producción compilan sin errores ni warnings de tipos.
 
 **Suite de tests** (`npm test` en la raíz y en `backend/`): **54 pruebas con Vitest**.
@@ -398,17 +413,17 @@ Ambos builds de producción compilan sin errores ni warnings de tipos.
 6. Emojis como arte: dependen de la fuente del SO (Windows/Android/iOS los renderizan distinto).
 7. **El código de reingreso se guarda en el dispositivo** junto al perfil (para poder mostrarlo al adulto). Quien tenga acceso al navegador puede leerlo; es el mismo nivel de exposición que el token de sesión.
 8. El token del participante vive en `localStorage` (7 días) y no se renueva solo: al expirar, las partidas se encolan y se descartan como permanentes (401). Pendiente: refresco de token o reingreso automático.
-9. **Sin recuperación de código**: si se pierde, no hay forma de recuperar la cuenta desde otro dispositivo (por diseño, no se pide correo). Pendiente si crece el uso: correo opcional del adulto para restablecerlo.
+9. **Sin recuperación de código** en la vía de apodo + código: si se pierde, no hay forma de migrar esa cuenta a otro dispositivo. La alternativa recomendada es la **cuenta de familia** (§4.5), donde el adulto recupera todos los perfiles con su correo y contraseña. Pendiente: restablecimiento del código por correo para quien eligió la vía sin registro.
 
 ---
 
 ## 9. Hoja de ruta técnica (siguiente fase)
 
-1. **Recuperación del código de reingreso** (correo opcional del adulto) y refresco de token (§8.8-8.9).
+1. **Refresco del token** (hoy caduca a los 7 días sin renovarse, §8.8) y restablecimiento del código de reingreso por correo (§8.9).
 2. **Validar el progreso en servidor** (§8.3) si el ranking llega a tener consecuencias: recalcular XP desde el histórico de partidas en vez de confiar en el cliente.
 3. Histórico de minijuegos (`Partida` no encaja: no tienen categoría ni dificultad) → tabla propia o campo `tipo`, para completar el gráfico del panel.
 4. Uploads (multer + almacenamiento S3-compatible) para el panel; guardar la traducción al inglés en `Carta` para no depender del contenido local.
-5. Tests (Vitest para `lib/`, supertest e2e para la API) y CI.
+5. Ampliar las pruebas: e2e HTTP con supertest sobre la app Nest, componentes React, y ejecutarlas en CI (la base con Vitest ya está, §8).
 6. Nuevos juegos educativos reutilizando `recordMinigame` + misiones + tienda (rutas nuevas bajo `/games`); la sincronización los cubre automáticamente al viajar en la instantánea.
 
 ---
